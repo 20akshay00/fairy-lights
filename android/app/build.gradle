@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+
+// The signing key lives outside the repository. Android only installs an update that is
+// signed with the same key as the installed app, so keep a backup of both files.
+def signingFile = new File(System.getProperty('user.home'), '.android/fairy-lights.properties')
+def signing = new Properties()
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace 'io.github.fairylights'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.fairylights'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // The app shows the same dashboard as the website.
+    sourceSets.main.assets.srcDirs = ['../../dashboard']
+
+    signingConfigs {
+        release {
+            if (signingFile.exists()) {
+                storeFile new File(signingFile.parentFile, 'fairy-lights.jks')
+                storePassword signing.password
+                keyAlias 'fairy-lights'
+                keyPassword signing.password
+            }
+        }
+    }
+    buildTypes {
+        release { if (signingFile.exists()) signingConfig signingConfigs.release }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

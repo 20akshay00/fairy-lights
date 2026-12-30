@@ -46,6 +46,30 @@ When adding or renaming a dashboard file, update the list in
 Only one device can connect at a time. The page talks to the light directly over
 Bluetooth and sends nothing to the internet.
 
+## Android app
+
+The app is the same dashboard with its own Bluetooth, so it works without Chrome. It
+needs Android 8 or newer and has no internet access. Download
+[fairy-lights.apk](https://github.com/20akshay00/fairy-lights/releases/latest/download/fairy-lights.apk),
+open it, and allow your browser to install apps when Android asks.
+
+Patterns saved on the website do not appear in the app by themselves. Export them from
+one and import them into the other.
+
+To build it (needs JDK 17 and the Android SDK, which Android Studio includes):
+
+```powershell
+cd android
+.\gradlew assembleRelease
+```
+
+The result is `android/app/build/outputs/apk/release/app-release.apk`. For each new
+release, raise `versionCode` and `versionName` in `android/app/build.gradle`.
+
+Release builds are signed with `fairy-lights.jks` and `fairy-lights.properties` in
+`.android` in your user folder. **Back up both files and never commit them:** without
+them, a new version cannot update an app that is already installed.
+
 ## Text commands
 
 These work from a Bluetooth LE terminal app (Serial Bluetooth Terminal on Android) and
@@ -77,7 +101,8 @@ it reads 1 to 2 V. At 0 V, check the wiring first. Place the mic against the spe
 | Folder | Contents |
 | ------ | -------- |
 | `firmware/` | The ESP32 program |
-| `dashboard/` | The web page; `js/light.js` does the Bluetooth, `js/app.js` ties it together |
+| `dashboard/` | The web page; `js/light.js` talks to the light, `js/bluetooth-*.js` do the Bluetooth, `js/app.js` ties it together |
+| `android/` | The Android app, which shows `dashboard/` and provides its Bluetooth |
 | `docs/` | The circuit diagram |
 
 `firmware/firmware.ino` holds the pins, start-up and main loop. The rest is in

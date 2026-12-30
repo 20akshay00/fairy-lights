@@ -64,6 +64,7 @@ button:disabled { opacity: .45; cursor: default; }
 .glow-evens { stop-color: var(--accent); }
 
 .notice { margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--accent); border-radius: 12px; background: #2b2313; }
+.notice a { color: var(--accent); font-weight: 600; }
 .toast {
   position: fixed;
   inset: auto 16px 16px;
@@ -75,6 +76,7 @@ button:disabled { opacity: .45; cursor: default; }
   border-radius: 12px;
   background: var(--raised);
   box-shadow: 0 8px 30px #0008;
+  pointer-events: none; /* Never blocks the buttons behind it. */
 }
 .toast:empty { display: none; }
 .toast.problem { border-color: var(--danger); }

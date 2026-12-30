@@ -1,3 +1,5 @@
+import { AndroidBluetooth } from './bluetooth-android.js';
+import { WebBluetooth } from './bluetooth-web.js';
 import { createChoices, createSliders } from './controls.js';
 import { Light } from './light.js';
 import { LiveChart } from './live-chart.js';
@@ -37,10 +39,13 @@ const STEP = [
   { name: 'evens', label: 'Evens', min: 0, max: 100, unit: '%' },
 ];
 const MESSAGE_MS = 5000;
+const APK_URL = 'https://github.com/20akshay00/fairy-lights/releases/latest/download/fairy-lights.apk';
 const PATTERN_SEND_DELAY_MS = 150;
 
 const $ = (id) => document.getElementById(id);
-const light = new Light();
+const isAndroidApp = AndroidBluetooth.isSupported;
+const bluetooth = isAndroidApp ? new AndroidBluetooth() : new WebBluetooth();
+const light = new Light(bluetooth);
 const library = new PatternLibrary();
 const editor = new PatternEditor($('pattern-canvas'));
 const charts = { bass: new LiveChart($('bass-chart')), treble: new LiveChart($('treble-chart')) };
@@ -62,9 +67,10 @@ function say(text, isProblem = false) {
   messageTimer = setTimeout(() => { $('message').textContent = ''; }, MESSAGE_MS);
 }
 
-// A lasting message under the Connect button. Empty text removes it.
-function showNotice(text) {
+// A lasting message under the Connect button, with an optional link. Empty text removes it.
+function showNotice(text, link) {
   $('notice').textContent = text;
+  if (link) $('notice').append(' ', Object.assign(document.createElement('a'), link));
   $('notice').hidden = !text;
 }
 
@@ -271,6 +277,7 @@ $('save-pattern').addEventListener('click', () => {
 });
 
 $('export-patterns').addEventListener('click', () => {
+  if (isAndroidApp) return window.AndroidLight.saveFile('led-patterns.json', library.toFile());
   const url = URL.createObjectURL(new Blob([library.toFile()], { type: 'application/json' }));
   Object.assign(document.createElement('a'), { href: url, download: 'led-patterns.json' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -344,19 +351,23 @@ setUpInstalling();
 requestAnimationFrame(drawFrame);
 
 async function checkBluetooth() {
-  if (!Light.isSupported) {
+  if (!isAndroidApp && !WebBluetooth.isSupported) {
     $('connect').disabled = true;
+    if (/Android/.test(navigator.userAgent)) {
+      return showNotice('This browser cannot use Bluetooth. Use the app instead, or open this page in Chrome.', { href: APK_URL, textContent: 'Download the Android app' });
+    }
     const isApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     showNotice(isApple
       ? 'iPhone and iPad browsers cannot use Bluetooth. Open this page in Chrome on an Android phone or a computer.'
       : 'This browser cannot use Bluetooth. Open this page in Chrome or Edge, on Android or a computer.');
-  } else if (await navigator.bluetooth.getAvailability?.() === false) {
+  } else if (!await bluetooth.isAvailable()) {
     showNotice('Bluetooth is off or not available on this device. Turn it on, then press Connect.');
   }
 }
 
 // Stores the page for offline use, and offers to install it where the browser allows that.
 function setUpInstalling() {
+  if (isAndroidApp) return;
   navigator.serviceWorker?.register('service-worker.js').catch(() => {}); // The page works without it.
   let installPrompt;
   addEventListener('beforeinstallprompt', (event) => {
