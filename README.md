@@ -37,10 +37,11 @@ After the first visit it also opens without internet. To keep it as an app, pres
 When adding or renaming a dashboard file, update the list in
 `dashboard/service-worker.js`, or it will be missing offline.
 
-- **Simple:** steady, fade, alternate and strobe.
+- **Lights:** brightness, and the steady, fade, alternate and strobe effects.
 - **Music:** three styles, a live view of what the mic hears, and tuning sliders.
-- **Patterns:** draw your own, preview, save, export and import them. They are saved in
+- **Patterns:** draw your own, play, save, export and import them. They are saved in
   the browser, so export them to move to another device.
+- Changing tabs leaves the lights as they are; choosing an effect or pattern plays it.
 - **Keep these settings after power-off** stores the current setup on the ESP32.
 
 Only one device can connect at a time. The page talks to the light directly over
@@ -104,6 +105,7 @@ it reads 1 to 2 V. At 0 V, check the wiring first. Place the mic against the spe
 | ------ | -------- |
 | `firmware/` | The ESP32 program |
 | `dashboard/` | The web page; `js/light.js` talks to the light, `js/bluetooth-*.js` do the Bluetooth, `js/app.js` ties it together |
+| `dashboard/font/` | Familjen Grotesk and its licence (SIL Open Font License) |
 | `android/` | The Android app, which shows `dashboard/` and provides its Bluetooth |
 | `docs/` | The circuit diagram |
 

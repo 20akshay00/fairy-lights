@@ -24,6 +24,7 @@ final class DashboardFiles extends WebViewClient {
             "js", "text/javascript",
             "svg", "image/svg+xml",
             "png", "image/png",
+            "woff2", "font/woff2",
             "webmanifest", "application/manifest+json");
 
     private final AssetManager assets;

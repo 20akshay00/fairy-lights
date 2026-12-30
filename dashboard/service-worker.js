@@ -3,9 +3,10 @@
 const CACHE = 'fairy-lights';
 const FILES = [
   './', 'style.css', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
+  'font/familjen-grotesk.woff2',
   'js/app.js', 'js/bluetooth-android.js', 'js/bluetooth-ids.js', 'js/bluetooth-web.js',
   'js/canvas.js', 'js/controls.js', 'js/light.js', 'js/live-chart.js',
-  'js/pattern-editor.js', 'js/patterns.js', 'js/string-lights.js',
+  'js/pattern-editor.js', 'js/patterns.js', 'js/svg.js',
 ];
 const SLOW_NETWORK_MS = 3000;
 

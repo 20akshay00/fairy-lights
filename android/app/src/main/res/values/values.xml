@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Fairy lights</string>
-    <color name="night">#12101a</color>
+    <color name="night">#17171a</color>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
         <item name="android:statusBarColor">@color/night</item>
         <item name="android:navigationBarColor">@color/night</item>
-        <item name="android:colorAccent">#ffc24d</item>
+        <item name="android:colorAccent">#ff7a1f</item>
     </style>
 </resources>

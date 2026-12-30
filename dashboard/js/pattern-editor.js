@@ -1,9 +1,9 @@
-import { color, prepare } from './canvas.js';
+import { FONT, color, prepare } from './canvas.js';
 import { MAX_STEPS, copyOf, durationOf } from './patterns.js';
 
 const LANES = ['odds', 'evens'];
-const LANE_HEIGHT = 112;
-const LANE_GAP = 12;
+const LANE_HEIGHT = 92;
+const LANE_GAP = 8;
 const RULER_HEIGHT = 22;
 const MIN_STEP_WIDTH = 18;
 const LEVEL_SNAP = 5;
@@ -106,7 +106,7 @@ export class PatternEditor extends EventTarget {
   #drawLane(context, lane, boxes, width) {
     const top = laneTop(lane);
     const y = (level) => top + LANE_HEIGHT * (1 - level / 100);
-    context.fillStyle = color('raised');
+    context.fillStyle = color(`${lane}-dim`);
     context.fillRect(0, top, width, LANE_HEIGHT);
     context.fillStyle = color(lane);
     this.steps.forEach((step, index) => {
@@ -128,7 +128,7 @@ export class PatternEditor extends EventTarget {
   }
 
   #drawRuler(context, boxes) {
-    context.font = '12px system-ui';
+    context.font = FONT;
     context.fillStyle = color('muted');
     context.textAlign = 'center';
     this.steps.forEach(({ ms }, index) => {

@@ -13,4 +13,6 @@ export function prepare(canvas, width = canvas.clientWidth, height = canvas.clie
   return { context, width, height };
 }
 
+export const FONT = "13px 'Familjen Grotesk', system-ui, sans-serif";
+
 export const color = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();

@@ -1,53 +1,75 @@
-import { color, prepare } from './canvas.js';
+import { FONT, color, prepare } from './canvas.js';
 
 const SECONDS = 10;
 const SCALES = [2, 5, 10, 20, 50, 100, 200, 500, 1000, 4000];
+const SERIES = [{ name: 'bass', color: 'evens' }, { name: 'treble', color: 'odds' }];
+const FILL_OPACITY = 0.35; // Both stay visible where they overlap.
 
-// A scrolling chart of one loudness, with the "ignore below" level and beat marks.
+// A scrolling chart of bass and treble, with their "ignore below" levels and beat marks.
 export class LiveChart {
   #points = [];
 
   constructor(canvas) { this.canvas = canvas; }
 
-  add(value, isBeat = false) {
+  // reading: {bass, treble, isBeat}
+  add(reading) {
     const now = performance.now() / 1000;
-    this.#points.push({ time: now, value, isBeat });
+    this.#points.push({ ...reading, time: now });
     while (this.#points[0].time < now - SECONDS) this.#points.shift();
   }
 
   clear() { this.#points = []; }
 
-  draw(gate) {
+  // gates: {bass, treble}, the levels below which each is ignored.
+  draw(gates) {
     const { context, width, height } = prepare(this.canvas);
     const now = performance.now() / 1000;
-    const peak = Math.max(gate, ...this.#points.map(({ value }) => value));
+    const peak = Math.max(gates.bass, gates.treble, ...this.#points.flatMap(({ bass, treble }) => [bass, treble]));
     const top = SCALES.find((scale) => scale >= peak) ?? peak;
     const plotTop = 14;
-    const plotBottom = height - 4;
+    const plotBottom = height - 1;
     const x = (time) => width - ((now - time) / SECONDS) * width;
     const y = (value) => plotBottom - (value / top) * (plotBottom - plotTop);
 
-    context.font = '12px system-ui';
     context.lineWidth = 1;
     context.strokeStyle = color('line');
     for (const value of [0, top]) line(context, 0, y(value), width, y(value));
-    context.fillStyle = color('muted');
-    context.fillText(`${top} mV`, 2, y(top) + 14);
 
-    if (gate > 0) {
-      context.strokeStyle = color('muted');
-      context.setLineDash([4, 4]);
-      line(context, 0, y(gate), width, y(gate));
-      context.setLineDash([]);
+    for (const series of SERIES) {
+      context.fillStyle = context.strokeStyle = color(series.color);
+      this.#drawArea(context, x, (point) => y(point[series.name]), plotBottom);
+      if (gates[series.name] > 0) {
+        context.lineWidth = 1;
+        context.setLineDash([4, 4]);
+        line(context, 0, y(gates[series.name]), width, y(gates[series.name]));
+        context.setLineDash([]);
+      }
     }
 
-    context.strokeStyle = color('odds');
-    context.lineWidth = 2;
+    context.font = FONT;
+    context.fillStyle = color('muted');
+    context.fillText(`${top} mV`, 0, y(top) + 16);
+    this.#drawBeats(context, x);
+  }
+
+  #drawArea(context, x, y, bottom) {
+    if (this.#points.length < 2) return;
+    const trace = () => this.#points.forEach((point) => context.lineTo(x(point.time), y(point)));
+    context.globalAlpha = FILL_OPACITY;
+    context.beginPath();
+    context.moveTo(x(this.#points[0].time), bottom);
+    trace();
+    context.lineTo(x(this.#points.at(-1).time), bottom);
+    context.fill();
+    context.globalAlpha = 1;
+    context.lineWidth = 2.5;
     context.lineJoin = 'round';
     context.beginPath();
-    this.#points.forEach(({ time, value }) => context.lineTo(x(time), y(value)));
+    trace();
     context.stroke();
+  }
 
+  #drawBeats(context, x) {
     context.fillStyle = color('text');
     for (const { time } of this.#points.filter(({ isBeat }) => isBeat)) {
       context.beginPath();

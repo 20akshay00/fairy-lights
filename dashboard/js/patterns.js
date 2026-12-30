@@ -37,6 +37,20 @@ export function levelsAt(steps, ms) {
   return steps[0];
 }
 
+// An SVG path of one lane's brightness over a repeat.
+export function shapeOf(steps, lane, { width, height, top = 0 }) {
+  const y = (level) => top + height * (1 - level / 100);
+  let elapsed = 0;
+  const x = () => ((elapsed / durationOf(steps)) * width).toFixed(1);
+  const outline = steps.map((current, index) => {
+    const next = steps[(index + 1) % steps.length];
+    const start = `L${x()} ${y(current[lane])}`;
+    elapsed += current.ms;
+    return `${start}L${x()} ${y((current.glide ? next : current)[lane])}`;
+  });
+  return `M0 ${top + height}${outline.join('')}L${width} ${top + height}Z`;
+}
+
 export const toCommands = (steps) => [
   'pattern new',
   ...steps.map(({ ms, odds, evens, glide }) => `step ${ms} ${odds} ${evens} ${glide ? 'glide' : 'hold'}`),
