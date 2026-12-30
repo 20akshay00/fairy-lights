@@ -1,0 +1,149 @@
+# Fairy lights
+
+Controls a two-group LED strip ("odds" and "evens") over Bluetooth, using an ESP32,
+an H-bridge and a KY-038 microphone. It plays effects and custom patterns, and
+reacts to music.
+
+| Part | ESP32 pin |
+| ---- | --------- |
+| Odds output to the H-bridge | GPIO 18 |
+| Evens output to the H-bridge | GPIO 19 |
+| KY-038 `A0` | GPIO 34 |
+| KY-038 `+` | 3V3 (not 5V) |
+| KY-038 `G` | GND |
+
+## Circuit
+
+![Circuit diagram: an H-bridge drives the LED string, and a KY-038 microphone connects to the ESP32](docs/circuit.svg)
+
+The LED string holds two groups wired in opposite directions, so the direction of the
+current decides which group lights. Points with the same letter (A or B) are connected.
+GPIO 18 turns on Q1, which also turns on Q4 and lights the odds. GPIO 19 does the same
+with Q2 and Q3 for the evens.
+
+> **Never set GPIO 18 and 19 high at the same time.** That turns on all four
+> transistors and shorts the 5 V supply. `LedStrip` prevents it; keep that in mind if you
+> change the code.
+
+## Dashboard
+
+Open <https://20akshay00.github.io/fairy-lights/>, press **Connect** and choose
+**LED light**. It needs Chrome or Edge with Bluetooth, on Android or a computer; iPhone
+browsers do not support it. To run it from this folder instead, use
+`.\open-dashboard.ps1`.
+
+- **Simple:** steady, fade, alternate and strobe.
+- **Music:** three styles, a live view of what the mic hears, and tuning sliders.
+- **Patterns:** draw your own, preview, save, export and import them. They are saved in
+  the browser, so export them to move to another device.
+- **Keep these settings after power-off** stores the current setup on the ESP32.
+
+Only one device can connect at a time. The page talks to the light directly over
+Bluetooth and sends nothing to the internet.
+
+## Text commands
+
+These work from a Bluetooth LE terminal app (Serial Bluetooth Terminal on Android) and
+over USB serial at 115200 baud.
+
+| Command | Effect |
+| ------- | ------ |
+| `on`, `off` | Switch the light |
+| `odds 80`, `evens 40`, `both 60` | Brightness, 0-100 |
+| `effect fade` | `steady`, `fade`, `alternate`, `strobe`, `pattern`, `music` (follow loudness), `split` (bass on evens, treble on odds) or `beats` |
+| `speed 2` | Cycles per second for the simple effects, 0.1-10 |
+| `fade 600` | How long music lights take to fade, in ms |
+| `glow 10` | Minimum brightness while music plays, 0-100 |
+| `smoothing 40`, `sensitivity 60` | 0-100 |
+| `bassgate 1`, `treblegate 0` | Ignore sound quieter than this, in mV |
+| `basslow 30`, `basshigh 340` | The range that counts as bass, in Hz |
+| `save` | Keep the current settings after a power cut |
+| `status`, `settings`, `help` | Show the state, every setting, or the commands |
+
+There is no pairing or password: anyone in Bluetooth range can connect.
+
+## Microphone
+
+The dashboard's Music tab shows the mic's resting level. Turn the KY-038's screw until
+it reads 1 to 2 V. At 0 V, check the wiring first. Place the mic against the speaker.
+
+## Code
+
+| File | Job |
+| ---- | --- |
+| `led-light.ino` | Pins, start-up and main loop |
+| `LedStrip` | Turns two brightness levels into H-bridge timing |
+| `LightShow` | All settings, and the effect currently playing |
+| `Pattern` | A custom sequence of steps |
+| `Microphone` | Reads the KY-038 in the background |
+| `SoundAnalyzer` | Splits sound into bass and treble, and finds beats |
+| `MusicLights` | Turns sound into light |
+| `Commands` | Understands the text commands |
+| `BluetoothRemote` | Passes text to and from the phone or dashboard |
+| `SettingsStore` | Keeps settings in flash |
+| `dashboard/` | The web page; `js/light.js` does the Bluetooth, `js/app.js` ties it together |
+
+`LedStrip` alternates the groups 1,000 times a second in hardware, with both outputs
+off for 50 µs at each switch. When both groups are lit they share the time, so each is
+dimmer than it would be alone.
+
+## Setup
+
+- **Board:** ESP32-D0WD-V3, 4 MB flash, CH340 USB-serial (`COM6` when last flashed)
+- **Toolchain:** Arduino CLI 1.3.1 with the `esp32:esp32` core 3.3.2
+- **Board name (FQBN):** `esp32:esp32:esp32` (generic "ESP32 Dev Module")
+
+The code uses the Arduino API (`setup`/`loop`, `digitalWrite`), so it does not
+build as a plain ESP-IDF project.
+
+## Build and flash
+
+Arduino needs the folder to be called `led-light`, like the sketch, so clone it that way:
+
+```powershell
+git clone https://github.com/20akshay00/fairy-lights.git led-light
+```
+
+In PowerShell, from this folder:
+
+```powershell
+$cli = 'C:\Program Files\Arduino CLI\arduino-cli.exe'
+
+# Find the port (look for "USB-SERIAL CH340")
+Get-CimInstance Win32_PnPEntity | Where-Object Name -match 'CH340' | Select-Object Name
+
+# Compile, upload and verify
+& $cli compile --upload --verify --fqbn esp32:esp32:esp32 --port COM6 .
+```
+
+To compile only, drop `--upload --verify --port COM6`.
+
+In the Arduino IDE: open `led-light.ino`, select **ESP32 Dev Module** and the
+port, then click Upload.
+
+On a new machine, install the core first:
+
+```powershell
+& $cli config init
+& $cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+& $cli core update-index
+& $cli core install esp32:esp32@3.3.2
+```
+
+## VS Code
+
+`.vscode/c_cpp_properties.json` points the C/C++ extension at the ESP32 core
+headers. Its paths include version numbers, so update them if you upgrade the core.
+Do not add a `main.c`: it is compiled as plain C, which
+gives "implicit declaration" errors and breaks the build.
+
+## Troubleshooting
+
+- **Port busy or access denied:** close any serial monitor using the port.
+- **Stuck on `Connecting....`:** hold the board's BOOT button until writing starts.
+- **No CH340 port listed:** try another USB cable (some are charge-only), then
+  check the CH340 driver.
+- **Sketch not found:** the main file must be named after its folder
+  (`led-light/led-light.ino`). Rename both together.
+- **Nothing on the serial monitor:** set it to 115200 baud and reset the board. It
+  should print `Ready.`

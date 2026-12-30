@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <meta name="theme-color" content="#121212">
+  <title>LED light</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>LED light</h1>
+      <p id="connection-status" role="status">Not connected</p>
+    </div>
+    <button id="connect" class="primary">Connect</button>
+    <button id="power" class="power" aria-pressed="false" disabled>Off</button>
+  </header>
+
+  <main>
+    <section class="card strip-card">
+      <div id="strip" class="strip" aria-hidden="true"></div>
+      <p id="strip-caption" class="hint"></p>
+    </section>
+
+    <section class="card">
+      <h2>Brightness</h2>
+      <div id="brightness-sliders" class="sliders"></div>
+      <label class="check"><input type="checkbox" id="link-brightness" checked> Move both together</label>
+    </section>
+
+    <section class="card wide">
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button role="tab" id="tab-simple" aria-controls="panel-simple" data-tab="simple">Simple</button>
+        <button role="tab" id="tab-music" aria-controls="panel-music" data-tab="music">Music</button>
+        <button role="tab" id="tab-pattern" aria-controls="panel-pattern" data-tab="pattern">Patterns</button>
+      </div>
+
+      <div role="tabpanel" id="panel-simple" aria-labelledby="tab-simple">
+        <div id="simple-effects" class="choices"></div>
+        <div id="simple-sliders" class="sliders"></div>
+      </div>
+
+      <div role="tabpanel" id="panel-music" aria-labelledby="tab-music" hidden>
+        <div id="music-effects" class="choices"></div>
+        <p id="mic-status" class="hint" role="status"></p>
+        <div class="charts">
+          <figure>
+            <figcaption>Bass <output id="bass-value"></output></figcaption>
+            <canvas id="bass-chart" role="img" aria-label="Bass loudness over the last 10 seconds"></canvas>
+          </figure>
+          <figure>
+            <figcaption>Treble <output id="treble-value"></output></figcaption>
+            <canvas id="treble-chart" role="img" aria-label="Treble loudness over the last 10 seconds"></canvas>
+          </figure>
+        </div>
+        <div id="music-sliders" class="sliders"></div>
+        <button id="reset-music">Reset music settings</button>
+      </div>
+
+      <div role="tabpanel" id="panel-pattern" aria-labelledby="tab-pattern" hidden>
+        <div class="row">
+          <label class="grow">Name <input id="pattern-name" type="text" maxlength="40" autocomplete="off"></label>
+          <button id="save-pattern" class="primary">Save</button>
+          <button id="new-pattern">New</button>
+          <button id="undo">Undo</button>
+        </div>
+        <p class="hint">Drag across a lane to draw its brightness. Tap a step to change its timing.</p>
+        <div class="lanes">
+          <div class="lane-names" aria-hidden="true"><span>Odds</span><span>Evens</span></div>
+          <div class="lane-scroll"><canvas id="pattern-canvas" role="img" aria-label="Pattern timeline. Use the step controls below to edit with a keyboard."></canvas></div>
+        </div>
+        <div class="row step-row">
+          <button id="previous-step" aria-label="Previous step">‹</button>
+          <strong id="step-title"></strong>
+          <button id="next-step" aria-label="Next step">›</button>
+          <button id="add-step">Add step</button>
+          <button id="delete-step">Delete step</button>
+        </div>
+        <div id="step-sliders" class="sliders"></div>
+        <label class="check"><input type="checkbox" id="step-glide"> Glide into the next step</label>
+        <h3>Saved patterns</h3>
+        <ul id="saved-patterns"></ul>
+        <div class="row">
+          <button id="export-patterns">Export to a file</button>
+          <button id="import-patterns">Import from a file</button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <button id="keep" disabled>Keep these settings after power-off</button>
+    <p id="message" role="status"></p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,323 @@
+import { createChoices, createSliders } from './controls.js';
+import { Light } from './light.js';
+import { LiveChart } from './live-chart.js';
+import { PatternEditor } from './pattern-editor.js';
+import { MAX_STEP_MS, MIN_STEP_MS, PatternLibrary, copyOf, levelsAt, newPattern, toCommands } from './patterns.js';
+
+const SIMPLE_EFFECTS = [
+  { name: 'steady', label: 'Steady', hint: 'Always on' },
+  { name: 'fade', label: 'Fade', hint: 'Odds and evens cross over' },
+  { name: 'alternate', label: 'Alternate', hint: 'Odds, then evens' },
+  { name: 'strobe', label: 'Strobe', hint: 'Both flash together' },
+];
+const MUSIC_EFFECTS = [
+  { name: 'music', label: 'Follow loudness', hint: 'Both rise and fall together' },
+  { name: 'split', label: 'Bass and treble', hint: 'Evens follow bass, odds treble' },
+  { name: 'beats', label: 'Flash on beats', hint: 'Odds and evens take turns' },
+];
+const BRIGHTNESS = [
+  { name: 'odds', label: 'Odds', min: 0, max: 100, unit: '%' },
+  { name: 'evens', label: 'Evens', min: 0, max: 100, unit: '%' },
+];
+const SIMPLE = [{ name: 'speed', label: 'Speed', min: 0.1, max: 5, step: 0.1, unit: ' per second' }];
+const MUSIC = [
+  { name: 'fade', label: 'Light fade', min: 50, max: 3000, step: 50, unit: ' ms', initial: 250, hint: 'Higher keeps the lights on longer' },
+  { name: 'glow', label: 'Minimum glow', min: 0, max: 100, unit: '%', initial: 10, hint: 'Never fully dark while music plays' },
+  { name: 'smoothing', label: 'Smoothing', min: 0, max: 100, unit: '%', initial: 40, hint: 'Higher is gentler, lower is snappier' },
+  { name: 'sensitivity', label: 'Beat sensitivity', min: 0, max: 100, unit: '%', initial: 60, hint: 'Only for "Flash on beats"' },
+  { name: 'bassgate', label: 'Ignore bass below', min: 0, max: 30, step: 0.5, unit: ' mV', initial: 1, hint: 'Raise it if the lights react to silence' },
+  { name: 'treblegate', label: 'Ignore treble below', min: 0, max: 30, step: 0.5, unit: ' mV', initial: 0, hint: 'Only for "Bass and treble"' },
+  { name: 'basslow', label: 'Bass: lowest sound', min: 20, max: 200, step: 5, unit: ' Hz', initial: 30 },
+  { name: 'basshigh', label: 'Bass: highest sound', min: 80, max: 450, step: 10, unit: ' Hz', initial: 340 },
+];
+const STEP = [
+  { name: 'ms', label: 'Length', min: MIN_STEP_MS, max: 3000, step: 10, unit: ' ms' },
+  { name: 'odds', label: 'Odds', min: 0, max: 100, unit: '%' },
+  { name: 'evens', label: 'Evens', min: 0, max: 100, unit: '%' },
+];
+const BULBS = 24;
+const PATTERN_SEND_DELAY_MS = 150;
+
+const $ = (id) => document.getElementById(id);
+const light = new Light();
+const library = new PatternLibrary();
+const editor = new PatternEditor($('pattern-canvas'));
+const charts = { bass: new LiveChart($('bass-chart')), treble: new LiveChart($('treble-chart')) };
+let isOn = false;
+let effect = 'steady';
+let openTab = 'simple';
+let pattern = copyOf(library.all[0] ?? newPattern());
+let lastReading = null;
+
+// ---- Messages ----
+
+function say(text, isProblem = false) {
+  $('message').textContent = text;
+  $('message').classList.toggle('problem', isProblem);
+}
+
+// ---- Sending changes ----
+
+const setNumber = (name, value) => light.send(name, `${name} ${value}`);
+
+const brightness = createSliders($('brightness-sliders'), BRIGHTNESS, (name, value) => {
+  const names = $('link-brightness').checked ? ['odds', 'evens'] : [name];
+  for (const each of names) {
+    brightness[each].value = value;
+    setNumber(each, value);
+  }
+});
+const simple = createSliders($('simple-sliders'), SIMPLE, setNumber);
+const music = createSliders($('music-sliders'), MUSIC, setNumber);
+const numberSliders = { ...brightness, ...simple, ...music };
+
+function chooseEffect(name) {
+  showEffect(name);
+  if (name === 'pattern') sendPattern();
+  light.send('effect', `effect ${name}`);
+}
+
+let patternTimer;
+function sendPatternSoon() {
+  clearTimeout(patternTimer);
+  patternTimer = setTimeout(sendPattern, PATTERN_SEND_DELAY_MS);
+}
+const sendPattern = () => light.send('pattern', ...toCommands(editor.steps));
+
+// ---- Mode tabs ----
+
+const tabOf = (name) => (name === 'pattern' ? 'pattern' : MUSIC_EFFECTS.some((e) => e.name === name) ? 'music' : 'simple');
+
+function showTab(tab) {
+  openTab = tab;
+  for (const button of document.querySelectorAll('[data-tab]')) {
+    const isOpen = button.dataset.tab === tab;
+    button.setAttribute('aria-selected', isOpen);
+    $(button.getAttribute('aria-controls')).hidden = !isOpen;
+  }
+}
+
+function showEffect(name) {
+  effect = name;
+  for (const button of document.querySelectorAll('[data-choice]')) button.setAttribute('aria-pressed', button.dataset.choice === name);
+  showTab(tabOf(name));
+}
+
+createChoices($('simple-effects'), SIMPLE_EFFECTS, chooseEffect);
+createChoices($('music-effects'), MUSIC_EFFECTS, chooseEffect);
+const FIRST_EFFECT = { simple: 'steady', music: 'music', pattern: 'pattern' };
+for (const button of document.querySelectorAll('[data-tab]')) {
+  button.addEventListener('click', () => {
+    if (tabOf(effect) !== button.dataset.tab) chooseEffect(FIRST_EFFECT[button.dataset.tab]);
+  });
+}
+
+$('reset-music').addEventListener('click', () => {
+  for (const { name, initial } of MUSIC) {
+    music[name].value = initial;
+    setNumber(name, initial);
+  }
+});
+
+// ---- Power, connection and saving ----
+
+function showPower(on) {
+  isOn = on;
+  $('power').textContent = on ? 'On' : 'Off';
+  $('power').setAttribute('aria-pressed', on);
+}
+
+$('power').addEventListener('click', () => {
+  showPower(!isOn);
+  light.send('power', isOn ? 'on' : 'off');
+});
+
+$('keep').addEventListener('click', () => light.send('save', 'save'));
+
+$('connect').addEventListener('click', async () => {
+  if (light.state !== 'disconnected') return light.disconnect();
+  say('');
+  try {
+    await light.connect();
+  } catch (error) {
+    const wasCancelled = error.name === 'NotFoundError';
+    if (!wasCancelled) say(`Could not connect: ${error.message} Try again.`, true);
+  }
+});
+
+const CONNECTION_TEXT = {
+  disconnected: ['Not connected', 'Connect'],
+  connecting: ['Connecting…', 'Cancel'],
+  connected: ['Connected', 'Disconnect'],
+  reconnecting: ['Connection lost. Reconnecting…', 'Cancel'],
+};
+
+light.addEventListener('connection', ({ detail: state }) => {
+  const [status, action] = CONNECTION_TEXT[state];
+  $('connection-status').textContent = status;
+  $('connect').textContent = action;
+  $('connect').classList.toggle('primary', state === 'disconnected');
+  $('power').disabled = $('keep').disabled = state !== 'connected';
+  if (state !== 'connected') {
+    lastReading = null;
+    Object.values(charts).forEach((chart) => chart.clear());
+  }
+});
+
+light.addEventListener('settings', ({ detail }) => {
+  showPower(detail.power === 'on');
+  showEffect(detail.effect);
+  for (const [name, slider] of Object.entries(numberSliders)) if (name in detail) slider.value = detail[name];
+  $('link-brightness').checked = detail.odds === detail.evens;
+  if (detail.effect === 'pattern') say('The light is playing its own pattern. Editing or opening one here replaces it.');
+});
+light.addEventListener('saved', ({ detail: worked }) => say(worked ? 'Kept. The light will start this way after a power cut.' : 'The light could not save its settings.', !worked));
+light.addEventListener('problem', ({ detail }) => say(detail, true));
+light.addEventListener('live', ({ detail }) => {
+  lastReading = detail;
+  charts.bass.add(detail.bass, detail.isBeat);
+  charts.treble.add(detail.treble);
+});
+
+// ---- Patterns ----
+
+const stepSliders = createSliders($('step-sliders'), STEP, (name, value) => editor.update({ [name]: value }));
+for (const { input } of Object.values(stepSliders)) input.addEventListener('pointerdown', () => editor.remember());
+for (const { input } of Object.values(stepSliders)) input.addEventListener('keydown', () => editor.remember());
+
+function showStep() {
+  $('step-title').textContent = `Step ${editor.selected + 1} of ${editor.steps.length}`;
+  stepSliders.ms.input.max = Math.min(MAX_STEP_MS, Math.max(3000, editor.step.ms));
+  for (const [name, slider] of Object.entries(stepSliders)) slider.value = editor.step[name];
+  $('step-glide').checked = editor.step.glide;
+  $('add-step').disabled = !editor.canAdd;
+  $('delete-step').disabled = editor.steps.length === 1;
+  $('undo').disabled = !editor.canUndo;
+}
+
+function openPattern(next) {
+  pattern = copyOf(next);
+  $('pattern-name').value = pattern.name;
+  editor.open(pattern.steps);
+  showSavedPatterns();
+}
+
+function playPattern(next) {
+  openPattern(next);
+  chooseEffect('pattern');
+}
+
+function showSavedPatterns() {
+  $('saved-patterns').replaceChildren(...library.all.map((saved) => {
+    const item = document.createElement('li');
+    const button = (text, action, className = '') => {
+      const element = Object.assign(document.createElement('button'), { textContent: text, className });
+      element.addEventListener('click', action);
+      item.append(element);
+      return element;
+    };
+    button(saved.name, () => playPattern(saved), 'open').setAttribute('aria-current', saved.id === pattern.id);
+    button('Copy', () => {
+      const copy = { ...copyOf(saved), id: crypto.randomUUID(), name: `${saved.name} copy`.slice(0, 40) };
+      library.save(copy);
+      playPattern(copy);
+    }).setAttribute('aria-label', `Copy ${saved.name}`);
+    button('Delete', () => {
+      if (!confirm(`Delete "${saved.name}"?`)) return;
+      library.remove(saved.id);
+      showSavedPatterns();
+    }).setAttribute('aria-label', `Delete ${saved.name}`);
+    return item;
+  }));
+}
+
+editor.addEventListener('select', showStep);
+editor.addEventListener('change', () => {
+  showStep();
+  if (effect === 'pattern') sendPatternSoon();
+});
+$('step-glide').addEventListener('change', ({ target }) => {
+  editor.remember();
+  editor.update({ glide: target.checked });
+});
+$('previous-step').addEventListener('click', () => editor.select(editor.selected - 1));
+$('next-step').addEventListener('click', () => editor.select(editor.selected + 1));
+$('add-step').addEventListener('click', () => editor.addStep());
+$('delete-step').addEventListener('click', () => editor.deleteStep());
+$('undo').addEventListener('click', () => editor.undo());
+$('new-pattern').addEventListener('click', () => playPattern(newPattern()));
+$('save-pattern').addEventListener('click', () => {
+  pattern = { ...pattern, name: $('pattern-name').value.trim() || 'Unnamed', steps: copyOf(editor.steps) };
+  library.save(pattern);
+  $('pattern-name').value = pattern.name;
+  showSavedPatterns();
+  say(`Saved "${pattern.name}" in this browser.`);
+});
+
+$('export-patterns').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([library.toFile()], { type: 'application/json' }));
+  Object.assign(document.createElement('a'), { href: url, download: 'led-patterns.json' }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+$('import-patterns').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async ({ target }) => {
+  const [file] = target.files;
+  target.value = '';
+  if (!file) return;
+  try {
+    const count = library.addFromFile(await file.text());
+    showSavedPatterns();
+    say(`Added ${count} pattern${count === 1 ? '' : 's'}.`);
+  } catch (error) {
+    say(`Could not import: ${error.message}`, true);
+  }
+});
+
+// ---- Drawing ----
+
+$('strip').append(...Array.from({ length: BULBS }, () => document.createElement('span')));
+
+function showStrip(levels) {
+  $('strip').style.setProperty('--odds-level', levels.odds / 100);
+  $('strip').style.setProperty('--evens-level', levels.evens / 100);
+}
+
+function micStatus() {
+  if (!lastReading) return ['Connect to see what the mic hears.', false];
+  const volts = (lastReading.micLevel / 1000).toFixed(2);
+  if (lastReading.micLevel < 300) return [`The mic's level is too low (${volts} V). Turn its screw until it reads 1 to 2 V.`, true];
+  if (lastReading.micLevel > 2700) return [`The mic's level is too high (${volts} V). Turn its screw until it reads 1 to 2 V.`, true];
+  return [`Mic level ${volts} V, good. Dashed line: ignored below. ▼: a beat.`, false];
+}
+
+function drawFrame(now) {
+  const isPreviewing = light.state !== 'connected' && openTab === 'pattern';
+  editor.playheadMs = isPreviewing ? now : null;
+  if (openTab === 'pattern') editor.draw();
+  if (openTab === 'music') {
+    charts.bass.draw(music.bassgate.value);
+    charts.treble.draw(music.treblegate.value);
+    $('bass-value').textContent = lastReading ? `${lastReading.bass.toFixed(1)} mV` : '';
+    $('treble-value').textContent = lastReading ? `${lastReading.treble.toFixed(1)} mV` : '';
+    const [text, isProblem] = micStatus();
+    if ($('mic-status').textContent !== text) $('mic-status').textContent = text;
+    $('mic-status').classList.toggle('problem', isProblem);
+  }
+  showStrip(lastReading ?? (isPreviewing ? levelsAt(editor.steps, now) : { odds: 0, evens: 0 }));
+  const caption = lastReading ? 'Live from the light' : isPreviewing ? 'Preview of this pattern' : 'Connect to see the light here';
+  if ($('strip-caption').textContent !== caption) $('strip-caption').textContent = caption;
+  requestAnimationFrame(drawFrame);
+}
+
+// ---- Start ----
+
+for (const { name, initial } of MUSIC) music[name].value = initial;
+for (const slider of Object.values(brightness)) slider.value = 100;
+simple.speed.value = 0.5;
+showEffect('steady');
+openPattern(pattern);
+if (!Light.isSupported) {
+  $('connect').disabled = true;
+  say('This browser cannot use Bluetooth. Open this page in Chrome on Android, Windows or Mac.', true);
+}
+requestAnimationFrame(drawFrame);
