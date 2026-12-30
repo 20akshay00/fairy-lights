@@ -231,3 +231,8 @@ declaration" errors and breaks the build.
   (`firmware/firmware.ino`). Rename both together.
 - **Nothing on the serial monitor:** set it to 115200 baud and reset the board. It
   should print `Ready.`
+
+## License
+
+[MIT](LICENSE), except the Familjen Grotesk font, which has its own
+[SIL Open Font License](dashboard/font/OFL.txt).
