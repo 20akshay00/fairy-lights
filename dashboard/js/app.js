@@ -1,11 +1,12 @@
+// Ties the page together: tabs, power, connection, and sending changes to the light.
+
 import { AndroidBluetooth } from './bluetooth-android.js';
 import { WebBluetooth } from './bluetooth-web.js';
 import { createChoices, createLevel, createSliders } from './controls.js';
 import { Light } from './light.js';
 import { LiveChart } from './live-chart.js';
-import { PatternEditor } from './pattern-editor.js';
-import { MAX_STEP_MS, MIN_STEP_MS, PatternLibrary, copyOf, durationOf, levelsAt, newPattern, shapeOf, toCommands } from './patterns.js';
-import { createPicture } from './svg.js';
+import { PatternPage } from './pattern-page.js';
+import { levelsAt, toCommands } from './patterns.js';
 
 const SIMPLE_EFFECTS = [
   { name: 'steady', label: 'Steady', hint: 'Always on', wave: 'M2 12H46' },
@@ -39,11 +40,6 @@ const MORE_MUSIC = [
   { name: 'basslow', label: 'Bass: lowest sound', min: 20, max: 200, step: 5, unit: ' Hz', initial: 30 },
   { name: 'basshigh', label: 'Bass: highest sound', min: 80, max: 450, step: 10, unit: ' Hz', initial: 340 },
 ];
-const STEP = [
-  { name: 'ms', label: 'Length', min: MIN_STEP_MS, max: 3000, step: 10, unit: ' ms' },
-  { name: 'odds', label: 'Odds', min: 0, max: 100, unit: '%' },
-  { name: 'evens', label: 'Evens', min: 0, max: 100, unit: '%' },
-];
 const MESSAGE_MS = 5000;
 const APK_URL = 'fairy-lights.apk';
 const PATTERN_SEND_DELAY_MS = 150;
@@ -52,13 +48,11 @@ const $ = (id) => document.getElementById(id);
 const isAndroidApp = AndroidBluetooth.isSupported;
 const bluetooth = isAndroidApp ? new AndroidBluetooth() : new WebBluetooth();
 const light = new Light(bluetooth);
-const library = new PatternLibrary();
-const editor = new PatternEditor($('pattern-canvas'));
+const patterns = new PatternPage({ say, saveFile, storageName: isAndroidApp ? 'this app' : 'this browser' });
 const chart = new LiveChart($('sound-chart'));
 let isOn = false;
 let effect = 'steady';
 let openTab = 'lights';
-let pattern = copyOf(library.all[0] ?? newPattern());
 let lastReading = null;
 
 // ---- Messages ----
@@ -115,7 +109,7 @@ function sendPatternSoon() {
   clearTimeout(patternTimer);
   patternTimer = setTimeout(sendPattern, PATTERN_SEND_DELAY_MS);
 }
-const sendPattern = () => light.send('pattern', ...toCommands(editor.steps));
+const sendPattern = () => light.send('pattern', ...toCommands(patterns.steps));
 
 // ---- Tabs and effects ----
 
@@ -210,110 +204,18 @@ light.addEventListener('live', ({ detail }) => {
 
 // ---- Patterns ----
 
-const stepSliders = createSliders($('step-sliders'), STEP, (name, value) => editor.update({ [name]: value }));
-for (const { input } of Object.values(stepSliders)) input.addEventListener('pointerdown', () => editor.remember());
-for (const { input } of Object.values(stepSliders)) input.addEventListener('keydown', () => editor.remember());
-
-function showStep() {
-  $('step-title').textContent = `Step ${editor.selected + 1} of ${editor.steps.length}`;
-  stepSliders.ms.input.max = Math.min(MAX_STEP_MS, Math.max(3000, editor.step.ms));
-  for (const [name, slider] of Object.entries(stepSliders)) slider.value = editor.step[name];
-  $('step-glide').checked = editor.step.glide;
-  $('add-step').disabled = !editor.canAdd;
-  $('delete-step').disabled = editor.steps.length === 1;
-  $('undo').disabled = !editor.canUndo;
-}
-
-function openPattern(next) {
-  pattern = copyOf(next);
-  $('pattern-name').value = pattern.name;
-  editor.open(pattern.steps);
-  showSavedPatterns();
-}
-
-function playPattern(next) {
-  openPattern(next);
-  chooseEffect('pattern');
-}
-
-const PREVIEW = { width: 190, height: 32 };
-
-function showSavedPatterns() {
-  $('saved-patterns').replaceChildren(...library.all.map((saved) => {
-    const button = Object.assign(document.createElement('button'), { className: 'pattern' });
-    const name = Object.assign(document.createElement('span'), { textContent: saved.name });
-    name.append(Object.assign(document.createElement('small'), { textContent: `${+(durationOf(saved.steps) / 1000).toFixed(1)} seconds` }));
-    button.append(name, createPicture('0 0 190 76', [
-      { d: shapeOf(saved.steps, 'odds', { ...PREVIEW, top: 4 }), className: 'shape-odds' },
-      { d: shapeOf(saved.steps, 'evens', { ...PREVIEW, top: 40 }), className: 'shape-evens' },
-    ]));
-    button.setAttribute('aria-current', saved.id === pattern.id);
-    button.addEventListener('click', () => playPattern(saved));
-    const item = document.createElement('li');
-    item.append(button);
-    return item;
-  }));
-  $('delete-pattern').disabled = !library.all.some(({ id }) => id === pattern.id);
-}
-
-// The pattern as it is in the editor, saved or not.
-const editedPattern = () => ({ ...pattern, name: $('pattern-name').value.trim() || 'Unnamed', steps: copyOf(editor.steps) });
-
-editor.addEventListener('select', showStep);
-editor.addEventListener('change', () => {
-  showStep();
+patterns.addEventListener('play', () => chooseEffect('pattern'));
+patterns.addEventListener('edit', () => {
   if (effect === 'pattern') sendPatternSoon();
 });
-$('step-glide').addEventListener('change', ({ target }) => {
-  editor.remember();
-  editor.update({ glide: target.checked });
-});
-$('previous-step').addEventListener('click', () => editor.select(editor.selected - 1));
-$('next-step').addEventListener('click', () => editor.select(editor.selected + 1));
-$('add-step').addEventListener('click', () => editor.addStep());
-$('delete-step').addEventListener('click', () => editor.deleteStep());
-$('undo').addEventListener('click', () => editor.undo());
-$('play-pattern').addEventListener('click', () => chooseEffect('pattern'));
-$('new-pattern').addEventListener('click', () => playPattern(newPattern()));
-$('save-pattern').addEventListener('click', () => {
-  pattern = editedPattern();
-  library.save(pattern);
-  $('pattern-name').value = pattern.name;
-  showSavedPatterns();
-  say(`Saved "${pattern.name}" ${isAndroidApp ? 'in this app' : 'in this browser'}.`);
-});
-$('copy-pattern').addEventListener('click', () => {
-  const original = editedPattern();
-  const copy = { ...original, id: crypto.randomUUID(), name: `${original.name} copy`.slice(0, 40) };
-  library.save(copy);
-  openPattern(copy);
-  say(`You are now editing "${copy.name}".`);
-});
-$('delete-pattern').addEventListener('click', () => {
-  if (!confirm(`Delete "${pattern.name}"?`)) return;
-  library.remove(pattern.id);
-  openPattern(library.all[0] ?? newPattern());
-});
 
-$('export-patterns').addEventListener('click', () => {
-  if (isAndroidApp) return window.AndroidLight.saveFile('led-patterns.json', library.toFile());
-  const url = URL.createObjectURL(new Blob([library.toFile()], { type: 'application/json' }));
-  Object.assign(document.createElement('a'), { href: url, download: 'led-patterns.json' }).click();
+// Gives the user a text file to keep.
+function saveFile(name, text) {
+  if (isAndroidApp) return window.AndroidLight.saveFile(name, text);
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
-$('import-patterns').addEventListener('click', () => $('import-file').click());
-$('import-file').addEventListener('change', async ({ target }) => {
-  const [file] = target.files;
-  target.value = '';
-  if (!file) return;
-  try {
-    const count = library.addFromFile(await file.text());
-    showSavedPatterns();
-    say(`Added ${count} pattern${count === 1 ? '' : 's'}.`);
-  } catch (error) {
-    say(`Could not import: ${error.message}`, true);
-  }
-});
+}
 
 // ---- Drawing ----
 
@@ -326,7 +228,7 @@ function previewLevels(now) {
 }
 
 function previewEffect(now) {
-  if (effect === 'pattern') return levelsAt(editor.steps, now);
+  if (effect === 'pattern') return levelsAt(patterns.steps, now);
   if (prefersStillness.matches || effect === 'steady') return { odds: 100, evens: 100 };
   const cycle = ((now / 1000) * simple.speed.value) % 1;
   const isFirstHalf = cycle < 0.5;
@@ -346,8 +248,7 @@ function micStatus() {
 
 function drawFrame(now) {
   const isPreviewing = light.state !== 'connected';
-  editor.playheadMs = isPreviewing ? now : null;
-  if (openTab === 'pattern') editor.draw();
+  if (openTab === 'pattern') patterns.draw(isPreviewing ? now : null);
   if (openTab === 'music') {
     chart.draw({ bass: music.bassgate.value, treble: music.treblegate.value });
     $('bass-value').textContent = lastReading ? `${lastReading.bass.toFixed(1)} mV` : '';
@@ -370,7 +271,6 @@ for (const slider of Object.values(brightness)) slider.value = 100;
 simple.speed.value = 0.5;
 showEffect('steady');
 showTab(openTab);
-openPattern(pattern);
 checkBluetooth();
 setUpInstalling();
 requestAnimationFrame(drawFrame);

@@ -94,6 +94,27 @@ over USB serial at 115200 baud.
 
 There is no pairing or password: anyone in Bluetooth range can connect.
 
+### Message format
+
+For writing another app. The board is named `LED light` and uses the Nordic UART service
+(`dashboard/js/bluetooth-ids.js` has the IDs). Write one command at a time, up to 63 characters
+and without a line break. Replies are text split into pieces of up to 20 bytes; a line ends
+at `\n`.
+
+| Send | Reply |
+| ---- | ----- |
+| Most commands | The new state, such as `on, fade, odds 100, evens 100, speed 0.5` |
+| Anything invalid | A line starting with `Try:` |
+| `save` | `Saved` or `Could not save` |
+| `settings` | One `=name value` line per setting, then `=end` |
+| `live on`, `live off` | Starts or stops about 17 readings a second (Bluetooth only): `~bass treble odds evens beat mic` |
+| `pattern new` | Nothing. Starts a new pattern. |
+| `step 500 100 0 glide` | Nothing. Adds a step: length (20-10000 ms), odds and evens (0-100), then `hold` or `glide` to the next step. Up to 48. |
+| `pattern done 4` | The new state. The number must match the steps received, or the old pattern stays. Then send `effect pattern` to play it. |
+
+In a reading, bass and treble are in mV, odds and evens are the light levels (0-100),
+beat is 1 or 0, and mic is the resting level in mV.
+
 ## Microphone
 
 The dashboard's Music tab shows the mic's resting level. Turn the KY-038's screw until
@@ -104,9 +125,10 @@ it reads 1 to 2 V. At 0 V, check the wiring first. Place the mic against the spe
 | Folder | Contents |
 | ------ | -------- |
 | `firmware/` | The ESP32 program |
-| `dashboard/` | The web page; `js/light.js` talks to the light, `js/bluetooth-*.js` do the Bluetooth, `js/app.js` ties it together |
+| `dashboard/` | The web page; `js/light.js` talks to the light, `js/bluetooth-*.js` do the Bluetooth, `js/pattern-page.js` is the Patterns tab, `js/app.js` ties it together |
 | `dashboard/font/` | Familjen Grotesk and its licence (SIL Open Font License) |
 | `android/` | The Android app, which shows `dashboard/` and provides its Bluetooth |
+| `tests/` | Checks for the dashboard and the board |
 | `docs/` | The circuit diagram |
 
 `firmware/firmware.ino` holds the pins, start-up and main loop. The rest is in
@@ -139,8 +161,8 @@ build as a plain ESP-IDF project.
 
 ## Build and flash
 
-`.\flash.ps1` compiles and uploads to `COM6`. To do it by hand, in
-PowerShell from the repository folder:
+`.\flash.ps1` finds the board, compiles and uploads. It keeps the settings saved on the
+board. To do it by hand, in PowerShell from the repository folder:
 
 ```powershell
 $cli = 'C:\Program Files\Arduino CLI\arduino-cli.exe'
@@ -166,6 +188,29 @@ On a new machine, install the core first:
 & $cli core install esp32:esp32@3.3.2
 ```
 
+## Tests
+
+Run the dashboard tests after changing `dashboard/`. They use Chrome with a pretend light,
+and need Node.js 20 or newer:
+
+```powershell
+cd tests\dashboard
+npm install
+npm test
+```
+
+Run the board test after changing `firmware/` and flashing it. It uses the real light over
+USB and Bluetooth, so disconnect your phone first:
+
+```powershell
+cd tests\board
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python board_test.py COM6
+```
+
+It leaves the saved settings alone unless you add `--save`.
+
 ## VS Code
 
 `.vscode/c_cpp_properties.json` points the C/C++ extension at the ESP32 core
@@ -175,6 +220,9 @@ declaration" errors and breaks the build.
 
 ## Troubleshooting
 
+- **The light does not show up over Bluetooth:** it is hidden while something is connected.
+  Close the dashboard and the app on every device, or turn the phone's Bluetooth off and
+  on. If it stays hidden, press the board's EN button; this loses settings you have not kept.
 - **Port busy or access denied:** close any serial monitor using the port.
 - **Stuck on `Connecting....`:** hold the board's BOOT button until writing starts.
 - **No CH340 port listed:** try another USB cable (some are charge-only), then
