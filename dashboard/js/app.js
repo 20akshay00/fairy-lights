@@ -39,7 +39,7 @@ const STEP = [
   { name: 'evens', label: 'Evens', min: 0, max: 100, unit: '%' },
 ];
 const MESSAGE_MS = 5000;
-const APK_URL = 'https://github.com/20akshay00/fairy-lights/releases/latest/download/fairy-lights.apk';
+const APK_URL = 'fairy-lights.apk';
 const PATTERN_SEND_DELAY_MS = 150;
 
 const $ = (id) => document.getElementById(id);

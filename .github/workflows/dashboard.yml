@@ -3,7 +3,7 @@ name: Publish dashboard
 on:
   push:
     branches: [main]
-    paths: [dashboard/**, .github/workflows/dashboard.yml]
+    paths: [dashboard/**, android/fairy-lights.apk, .github/workflows/dashboard.yml]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +21,7 @@ jobs:
       url: ${{ steps.publish.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - run: cp android/fairy-lights.apk dashboard/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dashboard

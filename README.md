@@ -50,7 +50,7 @@ Bluetooth and sends nothing to the internet.
 
 The app is the same dashboard with its own Bluetooth, so it works without Chrome. It
 needs Android 8 or newer and has no internet access. Download
-[fairy-lights.apk](https://github.com/20akshay00/fairy-lights/releases/latest/download/fairy-lights.apk),
+[fairy-lights.apk](https://20akshay00.github.io/fairy-lights/fairy-lights.apk),
 open it, and allow your browser to install apps when Android asks.
 
 Patterns saved on the website do not appear in the app by themselves. Export them from
@@ -61,10 +61,12 @@ To build it (needs JDK 17 and the Android SDK, which Android Studio includes):
 ```powershell
 cd android
 .\gradlew assembleRelease
+copy app\build\outputs\apk\release\app-release.apk fairy-lights.apk
 ```
 
-The result is `android/app/build/outputs/apk/release/app-release.apk`. For each new
-release, raise `versionCode` and `versionName` in `android/app/build.gradle`.
+Pushing `android/fairy-lights.apk` puts it on the website. For each new release, first
+raise `versionCode` and `versionName` in `android/app/build.gradle`. The app contains a
+copy of the dashboard, so dashboard changes reach it only through a new release.
 
 Release builds are signed with `fairy-lights.jks` and `fairy-lights.properties` in
 `.android` in your user folder. **Back up both files and never commit them:** without

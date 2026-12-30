@@ -17,8 +17,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener('fetch', (event) => {
-  const isOurs = new URL(event.request.url).origin === location.origin;
-  if (isOurs && event.request.method === 'GET') event.respondWith(latestOrSaved(event.request));
+  const { origin, pathname } = new URL(event.request.url);
+  const isPageFile = origin === location.origin && !pathname.endsWith('.apk');
+  if (isPageFile && event.request.method === 'GET') event.respondWith(latestOrSaved(event.request));
 });
 
 async function latestOrSaved(request) {
