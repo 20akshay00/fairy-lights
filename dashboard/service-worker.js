@@ -1,0 +1,32 @@
+// Keeps a copy of the page so it opens without internet. Online, it always uses the latest version.
+
+const CACHE = 'fairy-lights';
+const FILES = [
+  './', 'style.css', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
+  'js/app.js', 'js/canvas.js', 'js/controls.js', 'js/light.js', 'js/live-chart.js',
+  'js/pattern-editor.js', 'js/patterns.js', 'js/string-lights.js',
+];
+const SLOW_NETWORK_MS = 3000;
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES.map((file) => new Request(file, { cache: 'no-cache' })))));
+});
+
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener('fetch', (event) => {
+  const isOurs = new URL(event.request.url).origin === location.origin;
+  if (isOurs && event.request.method === 'GET') event.respondWith(latestOrSaved(event.request));
+});
+
+async function latestOrSaved(request) {
+  const cache = await caches.open(CACHE);
+  try {
+    const response = await fetch(request.url, { cache: 'no-cache', signal: AbortSignal.timeout(SLOW_NETWORK_MS) });
+    if (response.ok) await cache.put(request.url, response.clone());
+    return response;
+  } catch {
+    return (await cache.match(request.url, { ignoreSearch: true })) ?? Response.error();
+  }
+}

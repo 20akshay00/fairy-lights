@@ -2,6 +2,7 @@ import { createChoices, createSliders } from './controls.js';
 import { Light } from './light.js';
 import { LiveChart } from './live-chart.js';
 import { PatternEditor } from './pattern-editor.js';
+import { StringLights } from './string-lights.js';
 import { MAX_STEP_MS, MIN_STEP_MS, PatternLibrary, copyOf, levelsAt, newPattern, toCommands } from './patterns.js';
 
 const SIMPLE_EFFECTS = [
@@ -35,7 +36,7 @@ const STEP = [
   { name: 'odds', label: 'Odds', min: 0, max: 100, unit: '%' },
   { name: 'evens', label: 'Evens', min: 0, max: 100, unit: '%' },
 ];
-const BULBS = 24;
+const MESSAGE_MS = 5000;
 const PATTERN_SEND_DELAY_MS = 150;
 
 const $ = (id) => document.getElementById(id);
@@ -48,12 +49,23 @@ let effect = 'steady';
 let openTab = 'simple';
 let pattern = copyOf(library.all[0] ?? newPattern());
 let lastReading = null;
+const stringLights = new StringLights($('string-lights'));
 
 // ---- Messages ----
 
+// A brief message at the bottom of the screen.
+let messageTimer;
 function say(text, isProblem = false) {
   $('message').textContent = text;
   $('message').classList.toggle('problem', isProblem);
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => { $('message').textContent = ''; }, MESSAGE_MS);
+}
+
+// A lasting message under the Connect button. Empty text removes it.
+function showNotice(text) {
+  $('notice').textContent = text;
+  $('notice').hidden = !text;
 }
 
 // ---- Sending changes ----
@@ -140,12 +152,12 @@ $('keep').addEventListener('click', () => light.send('save', 'save'));
 
 $('connect').addEventListener('click', async () => {
   if (light.state !== 'disconnected') return light.disconnect();
-  say('');
+  showNotice('');
   try {
     await light.connect();
   } catch (error) {
     const wasCancelled = error.name === 'NotFoundError';
-    if (!wasCancelled) say(`Could not connect: ${error.message} Try again.`, true);
+    if (!wasCancelled) showNotice(`Could not connect. Check that the lights have power and that no other device is connected to them, then try again. (${error.message})`);
   }
 });
 
@@ -279,11 +291,18 @@ $('import-file').addEventListener('change', async ({ target }) => {
 
 // ---- Drawing ----
 
-$('strip').append(...Array.from({ length: BULBS }, () => document.createElement('span')));
+const prefersStillness = matchMedia('(prefers-reduced-motion: reduce)');
 
-function showStrip(levels) {
-  $('strip').style.setProperty('--odds-level', levels.odds / 100);
-  $('strip').style.setProperty('--evens-level', levels.evens / 100);
+// Imitates the chosen effect, for when no light is connected.
+function previewLevels(now) {
+  if (effect === 'pattern') return levelsAt(editor.steps, now);
+  if (prefersStillness.matches || effect === 'steady') return { odds: 100, evens: 100 };
+  const cycle = ((now / 1000) * simple.speed.value) % 1;
+  const isFirstHalf = cycle < 0.5;
+  if (effect === 'alternate') return isFirstHalf ? { odds: 100, evens: 0 } : { odds: 0, evens: 100 };
+  if (effect === 'strobe') return isFirstHalf ? { odds: 100, evens: 100 } : { odds: 0, evens: 0 };
+  const odds = 50 + 50 * Math.cos(cycle * 2 * Math.PI);
+  return { odds, evens: 100 - odds };
 }
 
 function micStatus() {
@@ -295,7 +314,7 @@ function micStatus() {
 }
 
 function drawFrame(now) {
-  const isPreviewing = light.state !== 'connected' && openTab === 'pattern';
+  const isPreviewing = light.state !== 'connected';
   editor.playheadMs = isPreviewing ? now : null;
   if (openTab === 'pattern') editor.draw();
   if (openTab === 'music') {
@@ -307,9 +326,9 @@ function drawFrame(now) {
     if ($('mic-status').textContent !== text) $('mic-status').textContent = text;
     $('mic-status').classList.toggle('problem', isProblem);
   }
-  showStrip(lastReading ?? (isPreviewing ? levelsAt(editor.steps, now) : { odds: 0, evens: 0 }));
-  const caption = lastReading ? (isOn ? 'Live from the light' : 'The light is off') : isPreviewing ? 'Preview of this pattern' : 'Connect to see the light here';
-  if ($('strip-caption').textContent !== caption) $('strip-caption').textContent = caption;
+  stringLights.show(lastReading ?? (isPreviewing ? previewLevels(now) : { odds: 0, evens: 0 }));
+  const caption = isPreviewing ? 'Preview. Connect to control the real lights.' : isOn ? 'Live from your lights' : 'Your lights are off';
+  if ($('lights-caption').textContent !== caption) $('lights-caption').textContent = caption;
   requestAnimationFrame(drawFrame);
 }
 
@@ -320,8 +339,31 @@ for (const slider of Object.values(brightness)) slider.value = 100;
 simple.speed.value = 0.5;
 showEffect('steady');
 openPattern(pattern);
-if (!Light.isSupported) {
-  $('connect').disabled = true;
-  say('This browser cannot use Bluetooth. Open this page in Chrome on Android, Windows or Mac.', true);
-}
+checkBluetooth();
+setUpInstalling();
 requestAnimationFrame(drawFrame);
+
+async function checkBluetooth() {
+  if (!Light.isSupported) {
+    $('connect').disabled = true;
+    const isApple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    showNotice(isApple
+      ? 'iPhone and iPad browsers cannot use Bluetooth. Open this page in Chrome on an Android phone or a computer.'
+      : 'This browser cannot use Bluetooth. Open this page in Chrome or Edge, on Android or a computer.');
+  } else if (await navigator.bluetooth.getAvailability?.() === false) {
+    showNotice('Bluetooth is off or not available on this device. Turn it on, then press Connect.');
+  }
+}
+
+// Stores the page for offline use, and offers to install it where the browser allows that.
+function setUpInstalling() {
+  navigator.serviceWorker?.register('service-worker.js').catch(() => {}); // The page works without it.
+  let installPrompt;
+  addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    $('install').hidden = false;
+  });
+  $('install').addEventListener('click', () => installPrompt?.prompt());
+  addEventListener('appinstalled', () => { $('install').hidden = true; });
+}

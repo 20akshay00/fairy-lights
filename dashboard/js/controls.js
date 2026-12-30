@@ -4,6 +4,7 @@
 export function createSlider(setting, onInput) {
   const label = document.createElement('label');
   label.className = 'slider';
+  label.dataset.name = setting.name;
   const input = Object.assign(document.createElement('input'), { type: 'range', min: setting.min, max: setting.max, step: setting.step ?? 1 });
   const output = document.createElement('output');
   const show = () => { output.textContent = `${+input.value}${setting.unit ?? ''}`; };

@@ -32,6 +32,11 @@ Open <https://20akshay00.github.io/fairy-lights/>, press **Connect** and choose
 browsers do not support it. To run it from this folder instead, use
 `.\open-dashboard.ps1`.
 
+After the first visit it also opens without internet. To keep it as an app, press
+**Install as an app** at the bottom, or use **Add to Home screen** in Chrome's menu.
+When adding or renaming a dashboard file, update the list in
+`dashboard/service-worker.js`, or it will be missing offline.
+
 - **Simple:** steady, fade, alternate and strobe.
 - **Music:** three styles, a live view of what the mic hears, and tuning sliders.
 - **Patterns:** draw your own, preview, save, export and import them. They are saved in
