@@ -71,7 +71,14 @@ const simple = createSliders($('simple-sliders'), SIMPLE, setNumber);
 const music = createSliders($('music-sliders'), MUSIC, setNumber);
 const numberSliders = { ...brightness, ...simple, ...music };
 
+function setPower(on) {
+  showPower(on);
+  light.send('power', on ? 'on' : 'off');
+}
+
+// Choosing something to play also switches the light on.
 function chooseEffect(name) {
+  if (!isOn && light.state === 'connected') setPower(true);
   showEffect(name);
   if (name === 'pattern') sendPattern();
   light.send('effect', `effect ${name}`);
@@ -123,14 +130,11 @@ $('reset-music').addEventListener('click', () => {
 
 function showPower(on) {
   isOn = on;
-  $('power').textContent = on ? 'On' : 'Off';
-  $('power').setAttribute('aria-pressed', on);
+  $('power').textContent = on ? 'Turn off' : 'Turn on';
+  $('power').classList.toggle('primary', !on);
 }
 
-$('power').addEventListener('click', () => {
-  showPower(!isOn);
-  light.send('power', isOn ? 'on' : 'off');
-});
+$('power').addEventListener('click', () => setPower(!isOn));
 
 $('keep').addEventListener('click', () => light.send('save', 'save'));
 
@@ -304,7 +308,7 @@ function drawFrame(now) {
     $('mic-status').classList.toggle('problem', isProblem);
   }
   showStrip(lastReading ?? (isPreviewing ? levelsAt(editor.steps, now) : { odds: 0, evens: 0 }));
-  const caption = lastReading ? 'Live from the light' : isPreviewing ? 'Preview of this pattern' : 'Connect to see the light here';
+  const caption = lastReading ? (isOn ? 'Live from the light' : 'The light is off') : isPreviewing ? 'Preview of this pattern' : 'Connect to see the light here';
   if ($('strip-caption').textContent !== caption) $('strip-caption').textContent = caption;
   requestAnimationFrame(drawFrame);
 }

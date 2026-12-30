@@ -47,8 +47,7 @@ button, input[type=text] {
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: .45; cursor: default; }
-.primary, .power[aria-pressed=true] { background: var(--text); border-color: var(--text); color: var(--page); font-weight: 600; }
-.power { min-width: 64px; }
+.primary { background: var(--text); border-color: var(--text); color: var(--page); font-weight: 600; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 .strip { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px 0; }
