@@ -69,9 +69,17 @@ it reads 1 to 2 V. At 0 V, check the wiring first. Place the mic against the spe
 
 ## Code
 
+| Folder | Contents |
+| ------ | -------- |
+| `firmware/` | The ESP32 program |
+| `dashboard/` | The web page; `js/light.js` does the Bluetooth, `js/app.js` ties it together |
+| `docs/` | The circuit diagram |
+
+`firmware/firmware.ino` holds the pins, start-up and main loop. The rest is in
+`firmware/src/`:
+
 | File | Job |
 | ---- | --- |
-| `led-light.ino` | Pins, start-up and main loop |
 | `LedStrip` | Turns two brightness levels into H-bridge timing |
 | `LightShow` | All settings, and the effect currently playing |
 | `Pattern` | A custom sequence of steps |
@@ -81,7 +89,6 @@ it reads 1 to 2 V. At 0 V, check the wiring first. Place the mic against the spe
 | `Commands` | Understands the text commands |
 | `BluetoothRemote` | Passes text to and from the phone or dashboard |
 | `SettingsStore` | Keeps settings in flash |
-| `dashboard/` | The web page; `js/light.js` does the Bluetooth, `js/app.js` ties it together |
 
 `LedStrip` alternates the groups 1,000 times a second in hardware, with both outputs
 off for 50 µs at each switch. When both groups are lit they share the time, so each is
@@ -98,13 +105,8 @@ build as a plain ESP-IDF project.
 
 ## Build and flash
 
-Arduino needs the folder to be called `led-light`, like the sketch, so clone it that way:
-
-```powershell
-git clone https://github.com/20akshay00/fairy-lights.git led-light
-```
-
-In PowerShell, from this folder:
+`.\flash.ps1` compiles and uploads to `COM6`. To do it by hand, in
+PowerShell from the repository folder:
 
 ```powershell
 $cli = 'C:\Program Files\Arduino CLI\arduino-cli.exe'
@@ -113,12 +115,12 @@ $cli = 'C:\Program Files\Arduino CLI\arduino-cli.exe'
 Get-CimInstance Win32_PnPEntity | Where-Object Name -match 'CH340' | Select-Object Name
 
 # Compile, upload and verify
-& $cli compile --upload --verify --fqbn esp32:esp32:esp32 --port COM6 .
+& $cli compile --upload --verify --fqbn esp32:esp32:esp32 --port COM6 firmware
 ```
 
 To compile only, drop `--upload --verify --port COM6`.
 
-In the Arduino IDE: open `led-light.ino`, select **ESP32 Dev Module** and the
+In the Arduino IDE: open `firmware/firmware.ino`, select **ESP32 Dev Module** and the
 port, then click Upload.
 
 On a new machine, install the core first:
@@ -134,8 +136,8 @@ On a new machine, install the core first:
 
 `.vscode/c_cpp_properties.json` points the C/C++ extension at the ESP32 core
 headers. Its paths include version numbers, so update them if you upgrade the core.
-Do not add a `main.c`: it is compiled as plain C, which
-gives "implicit declaration" errors and breaks the build.
+Do not add a `main.c` to `firmware/`: it is compiled as plain C, which gives "implicit
+declaration" errors and breaks the build.
 
 ## Troubleshooting
 
@@ -144,6 +146,6 @@ gives "implicit declaration" errors and breaks the build.
 - **No CH340 port listed:** try another USB cable (some are charge-only), then
   check the CH340 driver.
 - **Sketch not found:** the main file must be named after its folder
-  (`led-light/led-light.ino`). Rename both together.
+  (`firmware/firmware.ino`). Rename both together.
 - **Nothing on the serial monitor:** set it to 115200 baud and reset the board. It
   should print `Ready.`

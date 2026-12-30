@@ -1,10 +1,10 @@
-#include "BluetoothRemote.h"
-#include "Commands.h"
-#include "LedStrip.h"
-#include "LightShow.h"
-#include "Microphone.h"
-#include "SettingsStore.h"
-#include "SoundAnalyzer.h"
+#include "src/BluetoothRemote.h"
+#include "src/Commands.h"
+#include "src/LedStrip.h"
+#include "src/LightShow.h"
+#include "src/Microphone.h"
+#include "src/SettingsStore.h"
+#include "src/SoundAnalyzer.h"
 
 constexpr int ODDS_PIN = 18;
 constexpr int EVENS_PIN = 19;
