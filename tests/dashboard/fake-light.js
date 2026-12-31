@@ -1,6 +1,7 @@
 // Runs inside the page before it loads, and replaces Web Bluetooth with a pretend light.
 // Tests use window.fakeLight: `received` lists the commands sent, `micLevel` sets the
-// microphone's resting level in mV, and `drop()` breaks the connection.
+// microphone's resting level in mV, `quietRoom` ([bass, treble] in mV) replaces the music
+// with noise and a rare spike, and `drop()` breaks the connection.
 export function installFakeLight() {
   const settings = {
     power: 'off', effect: 'music', odds: '100.0', evens: '100.0', speed: '0.5', basslow: '30.0', basshigh: '340.0',
@@ -11,6 +12,7 @@ export function installFakeLight() {
   const READING_MS = 60;
   let sendsReadings = false;
   let receivedSteps = 0;
+  let sentReadings = 0;
 
   const fromLight = { startNotifications: async () => {}, oncharacteristicvaluechanged: null };
   const reply = (text) => {
@@ -51,6 +53,7 @@ export function installFakeLight() {
   window.fakeLight = {
     received: [],
     micLevel: 1400,
+    quietRoom: null,
     drop() {
       sendsReadings = false;
       device.dispatchEvent(new Event('gattserverdisconnected'));
@@ -58,6 +61,11 @@ export function installFakeLight() {
   };
   setInterval(() => {
     if (!sendsReadings) return;
+    if (window.fakeLight.quietRoom) {
+      const [bass, treble] = window.fakeLight.quietRoom;
+      const isSpike = ++sentReadings % 40 === 0;
+      return reply(`~${isSpike ? 25 : bass} ${isSpike ? 25 : treble} 0 0 0 ${window.fakeLight.micLevel}`);
+    }
     const sinceBeat = (performance.now() / 1000) % 0.5;
     const punch = Math.exp(-8 * sinceBeat);
     reply(`~${(1 + 5 * punch).toFixed(1)} 3.5 ${Math.round(20 + 80 * punch)} 40 ${sinceBeat < READING_MS / 1000 ? 1 : 0} ${window.fakeLight.micLevel}`);

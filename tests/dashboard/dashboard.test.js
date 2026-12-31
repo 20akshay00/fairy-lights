@@ -115,6 +115,29 @@ test('warns when the microphone level is wrong', async () => {
   await page.evaluate(() => { window.fakeLight.micLevel = 1400; });
 });
 
+test('tunes to a quiet room, ignoring single spikes', async () => {
+  await page.evaluate(() => { window.fakeLight.quietRoom = [2, 3]; });
+  await page.click('#tune');
+  assert.match(await text('#tune'), /Stay quiet/);
+  assert.ok(await page.isDisabled('#tune'));
+  const commands = await received(6800);
+  assert.deepEqual(commands, ['bassgate 3', 'treblegate 4.5']);
+  assert.match(await text('#message'), /^Tuned/);
+});
+
+test('refuses to tune to a loud room or a wrong microphone level', async () => {
+  await page.evaluate(() => { window.fakeLight.quietRoom = [2, 60]; });
+  await page.click('#tune');
+  assert.deepEqual(await received(6800), []);
+  assert.match(await text('#message'), /too loud/);
+  await page.evaluate(() => { window.fakeLight.micLevel = 0; });
+  await page.waitForTimeout(200);
+  await page.click('#tune');
+  assert.deepEqual(await received(), []);
+  assert.match(await text('#message'), /too low/);
+  await page.evaluate(() => Object.assign(window.fakeLight, { micLevel: 1400, quietRoom: null }));
+});
+
 // ---- Patterns ----
 
 test('choosing a saved pattern plays it', async () => {

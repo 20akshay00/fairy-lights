@@ -120,6 +120,10 @@ beat is 1 or 0, and mic is the resting level in mV.
 The dashboard's Music tab shows the mic's resting level. Turn the KY-038's screw until
 it reads 1 to 2 V. At 0 V, check the wiring first. Place the mic against the speaker.
 
+Then pause the music and press **Tune to this room**. It listens for 6 seconds and sets
+**Ignore bass below** and **Ignore treble below** just above the noise. Repeat it after
+moving the mic or changing the wiring, and press **Keep these settings after power-off**.
+
 ## Code
 
 | Folder | Contents |

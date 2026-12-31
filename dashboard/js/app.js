@@ -7,6 +7,7 @@ import { Light } from './light.js';
 import { LiveChart } from './live-chart.js';
 import { PatternPage } from './pattern-page.js';
 import { levelsAt, toCommands } from './patterns.js';
+import { RoomTuner } from './room-tuner.js';
 
 const SIMPLE_EFFECTS = [
   { name: 'steady', label: 'Steady', hint: 'Always on', wave: 'M2 12H46' },
@@ -40,7 +41,7 @@ const MORE_MUSIC = [
   { name: 'basslow', label: 'Bass: lowest sound', min: 20, max: 200, step: 5, unit: ' Hz', initial: 30 },
   { name: 'basshigh', label: 'Bass: highest sound', min: 80, max: 450, step: 10, unit: ' Hz', initial: 340 },
 ];
-const MESSAGE_MS = 5000;
+const MESSAGE_MS = 7000;
 const APK_URL = 'fairy-lights.apk';
 const PATTERN_SEND_DELAY_MS = 150;
 
@@ -50,6 +51,7 @@ const bluetooth = isAndroidApp ? new AndroidBluetooth() : new WebBluetooth();
 const light = new Light(bluetooth);
 const patterns = new PatternPage({ say, saveFile, storageName: isAndroidApp ? 'this app' : 'this browser' });
 const chart = new LiveChart($('sound-chart'));
+const tuner = new RoomTuner();
 let isOn = false;
 let effect = 'steady';
 let openTab = 'lights';
@@ -140,9 +142,29 @@ for (const button of document.querySelectorAll('[data-tab]')) {
 
 $('reset-music').addEventListener('click', () => {
   for (const { name, initial } of [...MUSIC, ...MORE_MUSIC]) {
-    music[name].value = initial;
-    setNumber(name, initial);
+    setMusic(name, initial);
   }
+});
+
+function setMusic(name, value) {
+  music[name].value = value;
+  setNumber(name, music[name].value); // The slider rounds it and keeps it in range.
+}
+
+$('tune').addEventListener('click', async () => {
+  const [advice, isMicWrong] = micStatus();
+  if (isMicWrong) return say(advice, true);
+  $('tune').disabled = true;
+  const limits = await tuner.listen((seconds) => { $('tune').textContent = `Stay quiet… ${seconds}`; });
+  $('tune').textContent = 'Tune to this room';
+  $('tune').disabled = light.state !== 'connected';
+  if (!limits || light.state !== 'connected') return say('Lost contact with the light while listening. Try again.', true);
+  if (limits.bass > music.bassgate.input.max || limits.treble > music.treblegate.input.max) {
+    return say('That was too loud to be a quiet room. Pause the music and try again.', true);
+  }
+  setMusic('bassgate', limits.bass);
+  setMusic('treblegate', limits.treble);
+  say(`Tuned: ignoring bass below ${music.bassgate.value} mV and treble below ${music.treblegate.value} mV. To keep this after power-off, use the button at the bottom.`);
 });
 
 // ---- Power, connection and saving ----
@@ -182,6 +204,7 @@ light.addEventListener('connection', ({ detail: state }) => {
   $('connect').textContent = action;
   $('connect').classList.toggle('primary', state === 'disconnected');
   $('power').disabled = $('keep').disabled = state !== 'connected';
+  $('tune').disabled = state !== 'connected' || tuner.isListening;
   if (state !== 'connected') {
     lastReading = null;
     chart.clear();
@@ -200,6 +223,7 @@ light.addEventListener('problem', ({ detail }) => say(detail, true));
 light.addEventListener('live', ({ detail }) => {
   lastReading = detail;
   chart.add(detail);
+  tuner.add(detail);
 });
 
 // ---- Patterns ----
