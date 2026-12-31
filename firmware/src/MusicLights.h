@@ -18,7 +18,7 @@ private:
 class MusicLights {
 public:
   enum class Style {
-    Together,  // Both groups follow the bass loudness.
+    Together,  // Both groups follow the loudness, mostly of the bass.
     Split,     // Odds follow the treble, evens the bass.
     Beats,     // Beats flash the groups in turn.
   };

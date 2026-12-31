@@ -40,7 +40,9 @@ GroupLevels MusicLights::respond(const SoundFrame &frame, Style style, const Mus
   secondsOfQuiet_ = frame.bass >= settings.bassGate ? 0 : secondsOfQuiet_ + SoundFrame::SECONDS;
   const float glow = secondsOfQuiet_ < GLOW_LASTS_SECONDS ? settings.glow : 0;
 
-  GroupLevels levels = {bass, bass};
+  // Treble counts for less, so that the kick drum still stands out.
+  const float together = max(bass, 0.7f * treble);
+  GroupLevels levels = {together, together};
   if (style == Style::Split) levels = {treble, bass};
   if (style == Style::Beats) levels = flash;
   return {max(levels.odds, glow), max(levels.evens, glow)};

@@ -3,89 +3,95 @@
 #include <Arduino.h>
 
 namespace {
-constexpr float SAMPLES_PER_SECOND = 1000;
-constexpr int SAMPLES_PER_FRAME = SoundFrame::SECONDS * SAMPLES_PER_SECOND;
-constexpr int WARM_UP_FRAMES = 50;
-constexpr int MIN_FRAMES_BETWEEN_BEATS = 12;  // 240 ms
+constexpr float HZ_PER_BIN = float(Microphone::READINGS_PER_SECOND) / Spectrum::WINDOW;
+constexpr float TREBLE_LOW_HZ = 2000;  // Above most of the voice: cymbals, snares and consonants.
+constexpr float HIGHEST_HZ = 7000;
+constexpr float LOWEST_HZ = 30;
+
+constexpr int WARM_UP_FRAMES = 100;
+constexpr int MIN_FRAMES_BETWEEN_BEATS = 20;   // 200 ms
+constexpr int QUIET_FRAMES_BEFORE_STOP = 200;  // Keeps the beat through a 2 second break.
+
+int binAt(float hz) { return constrain(int(lroundf(hz / HZ_PER_BIN)), 1, Spectrum::BINS - 1); }
 
 // Moves a value towards its target; louder sounds are followed faster than quieter ones.
 float smooth(float current, float target, float smoothing) {
-  const float falling = 1 - 0.93f * smoothing;
+  const float falling = 1 - sqrtf(0.93f * smoothing);
   const float rising = min(1.0f, falling * 1.8f);
   return current + (target - current) * (target > current ? rising : falling);
 }
 }  // namespace
 
-void Filter::configure(Keep keep, float hz) {
-  const float w = TWO_PI * hz / SAMPLES_PER_SECOND;
-  const float alpha = sinf(w) * M_SQRT1_2;  // Q = 0.707: no peak at the cutoff.
-  const float cosine = cosf(w);
-  const float a0 = 1 + alpha;
-  const bool below = keep == Keep::Below;
-  b0_ = (below ? 1 - cosine : 1 + cosine) / 2 / a0;
-  b1_ = (below ? 1 - cosine : -1 - cosine) / a0;
-  b2_ = b0_;
-  a1_ = -2 * cosine / a0;
-  a2_ = (1 - alpha) / a0;
-}
+bool SoundAnalyzer::feed(float reading, const MusicSettings &settings, SoundFrame &frame) {
+  spectrum_.add(reading);
+  sum_ += reading;
+  if (++readings_ < SoundFrame::READINGS) return false;
 
-float Filter::apply(float input) {
-  const float output = b0_ * input + z1_;
-  z1_ = b1_ * input - a1_ * output + z2_;
-  z2_ = b2_ * input - a2_ * output;
-  return output;
-}
+  const float average = sum_ / readings_;
+  level_ = level_ < 0 ? average : level_ + (average - level_) * 0.05f;
+  sum_ = readings_ = 0;
 
-void SoundAnalyzer::configureFilters(const MusicSettings &settings) {
-  if (settings.bassLowHz == lowHz_ && settings.bassHighHz == highHz_) return;
-  lowHz_ = settings.bassLowHz;
-  highHz_ = settings.bassHighHz;
-  constexpr float NARROWEST_HZ = 20;
-  const float high = max(highHz_, lowHz_ + NARROWEST_HZ);
-  lowCut_.configure(Filter::Keep::Above, lowHz_);
-  highCut1_.configure(Filter::Keep::Below, high);
-  highCut2_.configure(Filter::Keep::Below, high);
-}
+  spectrum_.measure(power_);
+  const float bass = loudnessBetween(settings.bassLowHz, settings.bassHighHz);
+  const float treble = loudnessBetween(TREBLE_LOW_HZ, HIGHEST_HZ);
+  bass_ = smooth(bass_, bass, settings.smoothing);
+  treble_ = smooth(treble_, treble, settings.smoothing);
 
-bool SoundAnalyzer::feed(const SoundSample &sample, const MusicSettings &settings, SoundFrame &frame) {
-  configureFilters(settings);
-  if (level_ < 0) level_ = sample.average;
-  level_ += (sample.average - level_) * 0.005f;
-
-  const float bass = highCut2_.apply(highCut1_.apply(lowCut_.apply(sample.average - level_)));
-  bassEnergy_ += bass * bass;
-  trebleEnergy_ += sample.spread * sample.spread;
-  if (++samples_ < SAMPLES_PER_FRAME) return false;
-
-  const float bassLoudness = sqrtf(bassEnergy_ / samples_);
-  const float trebleLoudness = sqrtf(trebleEnergy_ / samples_);
-  bassEnergy_ = trebleEnergy_ = samples_ = 0;
-
-  bass_ = smooth(bass_, bassLoudness, settings.smoothing);
-  treble_ = smooth(treble_, trebleLoudness, settings.smoothing);
-  frame = {bass_, treble_, isBeat(bassLoudness, settings)};
+  // Without a treble limit, treble cannot tell music from noise, so only the bass counts.
+  const bool isQuiet = bass < settings.bassGate && (settings.trebleGate <= 0 || treble < settings.trebleGate);
+  frame = {bass_, treble_, isBeat(measureOnset(), isQuiet, settings.sensitivity)};
   return true;
 }
 
-// A beat is a jump in the bass that stands out from its usual ups and downs.
-bool SoundAnalyzer::isBeat(float loudness, const MusicSettings &settings) {
-  const float before = (recent_[0] + recent_[1] + recent_[2] + recent_[3]) / 4;
-  const float rise = loudness - before;
-  memmove(recent_, recent_ + 1, sizeof(recent_) - sizeof(recent_[0]));
-  recent_[RECENT_FRAMES - 1] = loudness;
+float SoundAnalyzer::loudnessBetween(float lowHz, float highHz) const {
+  const int first = binAt(lowHz);
+  const int last = max(first, binAt(highHz));
+  float sum = 0;
+  for (int bin = first; bin <= last; bin++) sum += power_[bin];
+  return sqrtf(sum);
+}
+
+// How much new sound starts in this frame: the rises of all bands together. Each band is compared
+// with its own usual loudness, so quiet bands count as much as loud ones.
+float SoundAnalyzer::measureOnset() {
+  const bool isWarmingUp = framesHeard_ < WARM_UP_FRAMES;
+  if (isWarmingUp) framesHeard_++;
+  const float adaptation = isWarmingUp ? 0.03f : 0.004f;  // 2.5 seconds once warm.
+
+  float onset = 0;
+  int first = binAt(LOWEST_HZ);
+  for (int band = 0; band < BANDS; band++) {
+    const float topHz = LOWEST_HZ * powf(HIGHEST_HZ / LOWEST_HZ, float(band + 1) / BANDS);
+    const int end = max(first + 1, binAt(topHz));
+    float power = 0;
+    for (int bin = first; bin < end; bin++) power += power_[bin];
+    first = end;
+
+    const float loudness = sqrtf(power);
+    usual_[band] += (loudness - usual_[band]) * adaptation;
+    constexpr float FAINTEST = 0.05;  // Millivolts; avoids dividing by nothing.
+    const float compressed = log1pf(loudness / (usual_[band] + FAINTEST));
+    onset += max(0.0f, compressed - beforeLast_[band]) / BANDS;
+    beforeLast_[band] = last_[band];
+    last_[band] = compressed;
+  }
+  usualOnset_ += (onset - usualOnset_) * 0.02f;
+  return max(0.0f, onset - usualOnset_);
+}
+
+// Follows the pulse when there is a clear one. Otherwise, such as in the first seconds of a song,
+// every strong onset counts as a beat.
+bool SoundAnalyzer::isBeat(float onset, bool isQuiet, float sensitivity) {
+  framesOfQuiet_ = isQuiet ? framesOfQuiet_ + 1 : 0;
+  const bool isPlaying = framesOfQuiet_ < QUIET_FRAMES_BEFORE_STOP && framesHeard_ >= WARM_UP_FRAMES;
+  const bool isOnPulse = tracker_.feed(isPlaying ? onset : 0);
   framesSinceBeat_++;
 
-  const float strictness = 1 - settings.sensitivity;
-  const float standsOut = usualRise_ + (0.5f + 3 * strictness) * sqrtf(riseVariance_);
-  const float bigEnough = (0.1f + 0.8f * strictness) * before;
-  const bool beat = framesHeard_ >= WARM_UP_FRAMES && framesSinceBeat_ > MIN_FRAMES_BETWEEN_BEATS &&
-                    loudness > settings.bassGate && rise > max(standsOut, bigEnough);
-
-  constexpr float ADAPTATION = 0.0133;  // Learns the usual ups and downs over about 1.5 s.
-  const float surprise = rise - usualRise_;
-  usualRise_ += surprise * ADAPTATION;
-  riseVariance_ += (surprise * surprise - riseVariance_) * ADAPTATION;
-  if (framesHeard_ < WARM_UP_FRAMES) framesHeard_++;
+  const float strictness = 1 - sensitivity;
+  const float pulseNeeded = 0.25f * strictness * (hasPulse_ ? 0.5f : 1);  // Once found, keep it.
+  hasPulse_ = tracker_.confidence() > pulseNeeded;
+  const bool isStrong = !isQuiet && onset > (0.5f + 2.5f * strictness) * usualOnset_;
+  const bool beat = isPlaying && framesSinceBeat_ > MIN_FRAMES_BETWEEN_BEATS && (hasPulse_ ? isOnPulse : isStrong);
   if (beat) framesSinceBeat_ = 0;
   return beat;
 }

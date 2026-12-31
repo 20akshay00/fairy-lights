@@ -82,13 +82,13 @@ over USB serial at 115200 baud.
 | ------- | ------ |
 | `on`, `off` | Switch the light |
 | `odds 80`, `evens 40`, `both 60` | Brightness, 0-100 |
-| `effect fade` | `steady`, `fade`, `alternate`, `strobe`, `pattern`, `music` (follow loudness), `split` (bass on evens, treble on odds) or `beats` |
+| `effect fade` | `steady`, `fade`, `alternate`, `strobe`, `pattern`, `music` (follow loudness), `split` (bass on evens, treble on odds) or `beats` (odds and evens take turns) |
 | `speed 2` | Cycles per second for the simple effects, 0.1-10 |
 | `fade 600` | How long music lights take to fade, in ms |
 | `glow 10` | Minimum brightness while music plays, 0-100 |
 | `smoothing 40`, `sensitivity 60` | 0-100 |
 | `bassgate 1`, `treblegate 0` | Ignore sound quieter than this, in mV |
-| `basslow 30`, `basshigh 340` | The range that counts as bass, in Hz |
+| `basslow 30`, `basshigh 160` | The range that counts as bass, in Hz |
 | `save` | Keep the current settings after a power cut |
 | `status`, `settings`, `help` | Show the state, every setting, or the commands |
 
@@ -144,11 +144,19 @@ moving the mic or changing the wiring, and press **Keep these settings after pow
 | `LightShow` | All settings, and the effect currently playing |
 | `Pattern` | A custom sequence of steps |
 | `Microphone` | Reads the KY-038 in the background |
-| `SoundAnalyzer` | Splits sound into bass and treble, and finds beats |
+| `Spectrum` | Splits sound into frequencies |
+| `SoundAnalyzer` | Measures bass and treble, and notices when new sounds start |
+| `BeatTracker` | Finds the tempo and predicts the beats |
 | `MusicLights` | Turns sound into light |
 | `Commands` | Understands the text commands |
 | `BluetoothRemote` | Passes text to and from the phone or dashboard |
 | `SettingsStore` | Keeps settings in flash |
+
+Beats are not taken from the bass alone. `SoundAnalyzer` adds up the sudden rises in 20
+frequency bands, and `BeatTracker` finds the tempo at which they repeat, from 60 to 200
+beats a minute, and flashes in time with it. While it finds no clear tempo, every strong new
+sound counts as a beat. When one song cuts straight into another, the flashes can be off for
+about 5 seconds. Slow songs may flash twice per beat.
 
 `LedStrip` alternates the groups 1,000 times a second in hardware, with both outputs
 off for 50 µs at each switch. When both groups are lit they share the time, so each is

@@ -1,53 +1,51 @@
 #pragma once
 
+#include "BeatTracker.h"
 #include "Microphone.h"
 #include "MusicSettings.h"
+#include "Spectrum.h"
 
-// What the music is doing, updated 50 times a second. Loudness is in millivolts.
+// What the music is doing, updated about 100 times a second. Loudness is in millivolts.
 struct SoundFrame {
-  static constexpr float SECONDS = 0.02;
+  static constexpr int READINGS = 164;
+  static constexpr float SECONDS = float(READINGS) / Microphone::READINGS_PER_SECOND;
 
   float bass = 0;
   float treble = 0;
   bool isBeat = false;
 };
 
-// A standard second-order filter.
-class Filter {
-public:
-  enum class Keep { Below, Above };
-
-  void configure(Keep keep, float hz);
-  float apply(float input);
-
-private:
-  float b0_ = 1, b1_ = 0, b2_ = 0, a1_ = 0, a2_ = 0;
-  float z1_ = 0, z2_ = 0;
-};
-
-// Splits the sound into bass and treble, smooths both, and spots beats in the bass.
+// Measures bass and treble, and finds the beats.
+//
+// Beats are looked for in the whole spectrum, not only the bass: a snare or a guitar carries the
+// rhythm just as well, and a steady bass line does not hide them.
 class SoundAnalyzer {
 public:
-  // Returns true when a new frame is ready.
-  bool feed(const SoundSample &sample, const MusicSettings &settings, SoundFrame &frame);
+  // Takes one microphone reading, in millivolts. Returns true when a new frame is ready.
+  bool feed(float reading, const MusicSettings &settings, SoundFrame &frame);
   float micLevel() const { return level_; }  // The mic's resting voltage, in millivolts.
 
 private:
-  void configureFilters(const MusicSettings &settings);
-  bool isBeat(float loudness, const MusicSettings &settings);
+  static constexpr int BANDS = 20;
 
-  static constexpr int RECENT_FRAMES = 6;
+  float loudnessBetween(float lowHz, float highHz) const;
+  float measureOnset();
+  bool isBeat(float onset, bool isQuiet, float sensitivity);
 
-  Filter lowCut_, highCut1_, highCut2_;
-  float lowHz_ = 0, highHz_ = 0;
-
+  Spectrum spectrum_;
+  float power_[Spectrum::BINS];
+  int readings_ = 0;
+  float sum_ = 0;
   float level_ = -1;
-  float bassEnergy_ = 0, trebleEnergy_ = 0;
-  int samples_ = 0;
   float bass_ = 0, treble_ = 0;
 
-  float recent_[RECENT_FRAMES] = {};
+  // Per band: its usual loudness, and its compressed loudness one and two frames ago.
+  float usual_[BANDS] = {}, last_[BANDS] = {}, beforeLast_[BANDS] = {};
+  float usualOnset_ = 0;
   int framesHeard_ = 0;
+
+  BeatTracker tracker_;
+  bool hasPulse_ = false;
+  int framesOfQuiet_ = 0;
   int framesSinceBeat_ = 0;
-  float usualRise_ = 0, riseVariance_ = 0;
 };

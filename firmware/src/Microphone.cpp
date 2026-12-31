@@ -3,8 +3,7 @@
 #include <Arduino.h>
 
 namespace {
-constexpr int READINGS_PER_SECOND = 20'000;  // The slowest rate the ESP32's DMA mode allows.
-constexpr int READINGS_PER_SAMPLE = 16;  // One millisecond: the ESP32 really delivers 16,360 a second.
+constexpr int REQUESTED_RATE = 20'000;  // The slowest the ESP32's DMA mode accepts.
 constexpr size_t BUFFER_BYTES = 4096;  // About 100 ms, to ride out a busy loop().
 constexpr float MILLIVOLTS_PER_STEP = 3100.0f / 4095;
 }  // namespace
@@ -28,7 +27,7 @@ void Microphone::begin() {
   adc_continuous_config_t config = {};
   config.pattern_num = 1;
   config.adc_pattern = &input;
-  config.sample_freq_hz = READINGS_PER_SECOND;
+  config.sample_freq_hz = REQUESTED_RATE;
   config.conv_mode = ADC_CONV_SINGLE_UNIT_1;
   config.format = ADC_DIGI_OUTPUT_FORMAT_TYPE1;
   ESP_ERROR_CHECK(adc_continuous_config(adc_, &config));
@@ -39,21 +38,11 @@ void Microphone::pause() { ESP_ERROR_CHECK(adc_continuous_stop(adc_)); }
 
 void Microphone::resume() { ESP_ERROR_CHECK(adc_continuous_start(adc_)); }
 
-bool Microphone::read(SoundSample &sample) {
-  while (count_ < READINGS_PER_SAMPLE) {
-    if (blockPosition_ >= blockLength_ && !refill()) return false;
-    const auto *reading = reinterpret_cast<const adc_digi_output_data_t *>(&block_[blockPosition_]);
-    blockPosition_ += SOC_ADC_DIGI_RESULT_BYTES;
-    const uint32_t value = reading->type1.data;
-    sum_ += value;
-    sumOfSquares_ += value * value;
-    count_++;
-  }
-
-  const float mean = float(sum_) / count_;
-  const float variance = float(sumOfSquares_) / count_ - mean * mean;
-  sample = {mean * MILLIVOLTS_PER_STEP, sqrtf(max(variance, 0.0f)) * MILLIVOLTS_PER_STEP};
-  sum_ = sumOfSquares_ = count_ = 0;
+bool Microphone::read(float &millivolts) {
+  if (blockPosition_ >= blockLength_ && !refill()) return false;
+  const auto *reading = reinterpret_cast<const adc_digi_output_data_t *>(&block_[blockPosition_]);
+  blockPosition_ += SOC_ADC_DIGI_RESULT_BYTES;
+  millivolts = reading->type1.data * MILLIVOLTS_PER_STEP;
   return true;
 }
 

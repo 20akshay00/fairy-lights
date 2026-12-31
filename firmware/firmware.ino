@@ -56,10 +56,10 @@ void handleCommands() {
 }
 
 void listen() {
-  SoundSample sample;
+  float reading;
   SoundFrame frame;
-  while (microphone.read(sample)) {
-    if (!analyzer.feed(sample, show.settings.music, frame)) continue;
+  while (microphone.read(reading)) {
+    if (!analyzer.feed(reading, show.settings.music, frame)) continue;
     show.hear(frame);
     if (commands.wantsLiveReadings()) sendLiveReadings(frame);
   }
@@ -67,7 +67,7 @@ void listen() {
 
 // Sends "~bass treble odds evens beat mic" about 17 times a second.
 void sendLiveReadings(const SoundFrame &frame) {
-  constexpr int FRAMES_PER_READING = 3;
+  constexpr int FRAMES_PER_READING = 6;
   static int frames = 0;
   static bool beatSeen = false;
   beatSeen |= frame.isBeat;

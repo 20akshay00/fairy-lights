@@ -2,15 +2,11 @@
 
 #include <esp_adc/adc_continuous.h>
 
-// One millisecond of sound, in millivolts at the pin.
-struct SoundSample {
-  float average;  // Carries the bass and mids.
-  float spread;   // How much the signal moved within the millisecond: the treble.
-};
-
 // Reads an analog microphone in the background, using the ADC's DMA mode.
 class Microphone {
 public:
+  static constexpr int READINGS_PER_SECOND = 16'360;  // What the ESP32 really delivers.
+
   explicit Microphone(int pin) : pin_(pin) {}
 
   void begin();
@@ -20,7 +16,7 @@ public:
   void pause();
   void resume();
 
-  bool read(SoundSample &sample);  // Returns false once it has caught up.
+  bool read(float &millivolts);  // Returns false once it has caught up.
 
 private:
   bool refill();
@@ -32,8 +28,4 @@ private:
   uint8_t block_[BLOCK_BYTES];
   size_t blockLength_ = 0;
   size_t blockPosition_ = 0;
-
-  uint32_t sum_ = 0;
-  uint32_t sumOfSquares_ = 0;
-  int count_ = 0;
 };
