@@ -4,7 +4,7 @@
 // with noise and a rare spike, and `drop()` breaks the connection.
 export function installFakeLight() {
   const settings = {
-    power: 'off', effect: 'music', odds: '100.0', evens: '100.0', speed: '0.5', basslow: '30.0', basshigh: '340.0',
+    power: 'off', effect: 'music', odds: '100.0', evens: '100.0', speed: '0.5', basslow: '30.0', basshigh: '160.0',
     bassgate: '1.0', treblegate: '0.0', smoothing: '40.0', fade: '250.0', glow: '10.0', sensitivity: '60.0',
   };
   const PACKET_BYTES = 20;

@@ -35,11 +35,11 @@ const MUSIC = [
   { name: 'smoothing', label: 'Smoothing', min: 0, max: 100, unit: '%', initial: 40, hint: 'Higher is gentler, lower is snappier' },
 ];
 const MORE_MUSIC = [
-  { name: 'sensitivity', label: 'Beat sensitivity', min: 0, max: 100, unit: '%', initial: 60, hint: 'Only for "Flash on beats"' },
+  { name: 'sensitivity', label: 'Beat sensitivity', min: 0, max: 100, unit: '%', initial: 60, hint: 'Only for "Flash on beats". Raise it if beats are missed' },
   { name: 'bassgate', label: 'Ignore bass below', min: 0, max: 30, step: 0.5, unit: ' mV', initial: 1, hint: 'Raise it if the lights react to silence' },
-  { name: 'treblegate', label: 'Ignore treble below', min: 0, max: 30, step: 0.5, unit: ' mV', initial: 0, hint: 'Only for "Bass and treble"' },
+  { name: 'treblegate', label: 'Ignore treble below', min: 0, max: 30, step: 0.5, unit: ' mV', initial: 0, hint: 'Raise it if the lights flicker in silence' },
   { name: 'basslow', label: 'Bass: lowest sound', min: 20, max: 200, step: 5, unit: ' Hz', initial: 30 },
-  { name: 'basshigh', label: 'Bass: highest sound', min: 80, max: 450, step: 10, unit: ' Hz', initial: 340 },
+  { name: 'basshigh', label: 'Bass: highest sound', min: 80, max: 450, step: 10, unit: ' Hz', initial: 160 },
 ];
 const MESSAGE_MS = 7000;
 const APK_URL = 'fairy-lights.apk';
